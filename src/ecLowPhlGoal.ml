@@ -610,7 +610,11 @@ let generalize_mod_ts_inv env modil modir f =
 (* -------------------------------------------------------------------- *)
 let abstract_info env f1 =
   let f   = EcEnv.NormMp.norm_xfun env f1 in
-  let top = EcPath.m_functor f.EcPath.x_top in
+  let top =
+    match f.EcPath.x_top.EcPath.m_top, f.EcPath.x_top.EcPath.m_args with
+    (* qfunctor application: its state is that of its first argument *)
+    | `Concrete _, a :: _ -> a
+    | _ -> EcPath.m_functor f.EcPath.x_top in
   let def = EcEnv.Fun.by_xpath f env in
 
   let oi  =
@@ -636,7 +640,10 @@ let abstract_info2 env fl' fr' =
   let (topr, fr, oir, sigr) = abstract_info env fr' in
   let fl1 = EcPath.xpath topl fl.EcPath.x_sub in
   let fr1 = EcPath.xpath topr fr.EcPath.x_sub in
-    if not (EcPath.x_equal fl1 fr1) then begin
+    let same_functor =
+      EcPath.m_equal (EcPath.m_functor fl.EcPath.x_top)
+                     (EcPath.m_functor fr.EcPath.x_top) in
+    if not (EcPath.x_equal fl1 fr1 && same_functor) then begin
       let ppe = EcPrinting.PPEnv.ofenv env in
         EcCoreGoal.tacuerror
           "function %a reduces to %a and %a reduces to %a, %a and %a should be equal"

@@ -699,7 +699,14 @@ proof.
   have  H: forall n qq, 0 < n => 0 <= qq => qq%r^n = qq%r^(n-1)*qq%r by smt(exprS). 
   do !(rewrite H 1,2:/# /= ?expr0 /=). 
   rewrite -!addrA; pose xx := 8%r * qe%r + _.
-  have ?: 0%r <= xx. rewrite /xx /q_total /q.  by smt(ge0_qhq ge0_qe).
+  have hqe : 0%r <= qe%r by smt(le_fromint ge0_qe).
+  have hqt : 0%r <= q_total%r by rewrite /q_total /q; smt(le_fromint ge0_qe ge0_qhq).
+  have hb : 1%r <= 2%r * q_total%r + qe%r + 1%r by smt().
+  have h4 : 1%r <= (2%r * q_total%r + qe%r + 1%r) ^ 4 by smt(exprn_ege1).
+  have hxx : 0%r <= xx.
+  + have -> : xx = (2%r * q_total%r + qe%r + 1%r) ^ 4 + 4%r * qe%r - 1%r by rewrite /xx; ring.
+    smt().
+  smt().
 qed.
 
 end section.

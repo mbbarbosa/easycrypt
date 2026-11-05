@@ -95,17 +95,18 @@ let module_comps_of_module_sig_comps (comps : module_sig_body) (ois : oracle_inf
     List.map onitem comps
 
 (* -------------------------------------------------------------------- *)
-let module_expr_of_module_sig (name : EcIdent.t) ((mty, mr) : mty_mr) (sig_ : module_sig) =
+let module_expr_of_module_sig ?(isqfunctor = false) (name : EcIdent.t) ((mty, mr) : mty_mr) (sig_ : module_sig) =
   (* Abstract modules must be fully applied. *)
+
   assert (List.length mty.mt_params = List.length mty.mt_args);
 
   let tycomps = module_comps_of_module_sig_comps sig_.mis_body sig_.mis_oinfos in
 
   { me_quantum  = sig_.mis_quantum;
     me_name     = EcIdent.name name;
-    me_params   = sig_.mis_params ;
+    me_params   = sig_.mis_params;
     me_body     = (match mty.mt_quantum with
-                  | `Quantum -> ME_QDecl (mty, mr)
+                  | `Quantum -> if isqfunctor then ME_QFunctor (mty,mr) else ME_Decl (mty,mr)
                   | `Classical -> ME_Decl (mty, mr));
     me_comps    = tycomps;
     me_sig_body = sig_.mis_body;

@@ -396,6 +396,7 @@ and on_module (aenv : aenv) (me : module_expr) =
   | ME_Structure st   -> on_mstruct aenv st
   | ME_Decl mty       -> on_mty_mr aenv mty
   | ME_QDecl mty_qb  -> on_mty_mr aenv mty_qb
+  | ME_QFunctor mty -> on_mty_mr aenv mty
 (* -------------------------------------------------------------------- *)
 and on_mstruct (aenv : aenv) (st : module_structure) =
   List.iter (on_mstruct1 aenv) st.ms_body

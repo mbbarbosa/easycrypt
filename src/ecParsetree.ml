@@ -30,7 +30,10 @@ let qsymb_of_symb (x : symbol) : qsymbol = ([], x)
 (* -------------------------------------------------------------------- *)
 type psymbol   = symbol  located
 type pqsymbol  = qsymbol located
-type pmsymbol  = (psymbol * ((pmsymbol located) list) option) list
+(* Each path component is a name with optional functor arguments. The
+   arguments are kept as a list of groups: [F(A)(B, C)] gives
+   [Some [[A]; [B; C]]]. Only qfunctors accept several groups. *)
+type pmsymbol  = (psymbol * ((pmsymbol located) list list) option) list
 type pgamepath = (pmsymbol * psymbol) located
 
 type osymbol_r   = psymbol option
@@ -308,7 +311,7 @@ and pfunction_decl = {
 (* -------------------------------------------------------------------- *)
 and pmodule_def_or_decl = {
   ptm_locality : locality;
-  ptm_def      : [`Concrete of pmodule_def | `Abstract of pmodule_decl | `QAbstract of pqmodule_decl];
+  ptm_def      : [`Concrete of pmodule_def | `Abstract of pmodule_decl | `QAbstract of pqmodule_decl | `QFunctor of pqfunctor];
 }
 
 and pmodule_decl = {
@@ -385,6 +388,12 @@ and pfunction_local = {
 and pfunction_local' =
   | Pfun_local of pfunction_local
   | Pfun_qlocal of pfunction_local
+
+and pqfunctor = {
+  qf_name : psymbol;
+  qf_mtin  : pmodule_type;
+  qf_mtout : pmodule_type;
+}
 
 type pinterface = {
   pi_name : psymbol;

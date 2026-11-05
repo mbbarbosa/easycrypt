@@ -77,6 +77,8 @@ type modapp_error =
 | MAE_WrongArgCount       of int * int  (* expected, got *)
 | MAE_InvalidArgType      of EcPath.mpath * tymod_cnv_failure
 | MAE_AccesSubModFunctor
+| MAE_NotAQFunctor
+| MAE_TooManyArgGroups
 
 type modtyp_error =
 | MTE_IncludeFunctor
@@ -86,6 +88,7 @@ type modtyp_error =
 type modsig_error =
 | MTS_DupProcName of symbol
 | MTS_DupArgName  of symbol * symbol
+| MTS_QFunctorInNotParam
 
 type modupd_error =
 | MUE_Functor
@@ -184,6 +187,7 @@ type tyerror =
 | NotAnExpression        of [`Unknown | `LL | `QB | `Pr | `Logic | `Glob | `MemSel]
 | InvalidInstrForQProc
 | ClAbsModNoQprocCalls
+| QFunctorNotQuantum of module_type
 
 (* -------------------------------------------------------------------- *)
 exception TyError of EcLocation.t * EcEnv.env * tyerror
@@ -920,7 +924,8 @@ let split_msymb (env : EcEnv.env) (msymb : pmsymbol located) =
     let ca (x, args) =
       if args <> None then
         tyerror msymb.pl_loc env
-          (InvalidModAppl (MAE_WrongArgCount(0, List.length (oget args))));
+          (InvalidModAppl
+             (MAE_WrongArgCount(0, List.length (List.flatten (oget args)))));
       x
     in
       (List.map ca top, List.map ca sm)
@@ -971,6 +976,26 @@ let rec trans_msymbol (env : EcEnv.env) (msymb : pmsymbol located) =
           assert false;
         (mod_expr.me_params, true)
   in
+
+  (* Arguments come in groups. Only a qfunctor accepts a curried
+     application, [Q(A)(B, C)]: its first group must be a single argument,
+     the second one supplies (part of) the remaining parameters. *)
+  let args =
+    args |> omap (fun groups ->
+      let is_qfunctor =
+        match mod_expr.me_body with ME_QFunctor _ -> true | _ -> false in
+      match is_qfunctor, groups with
+      | false, [g] -> g
+      | false, _   -> tyerror loc env (InvalidModAppl MAE_NotAQFunctor)
+      | true , [] -> assert false
+      | true , g1 :: rest ->
+          if List.length g1 <> 1 then
+            tyerror loc env
+              (InvalidModAppl (MAE_WrongArgCount (1, List.length g1)));
+          match rest with
+          | []   -> g1
+          | [g2] -> g1 @ g2
+          | _    -> tyerror loc env (InvalidModAppl MAE_TooManyArgGroups)) in
 
   let args = args |> omap (List.map (trans_msymbol env)) in
 
@@ -1891,9 +1916,6 @@ and transmodsig (env : EcEnv.env) (inft : pinterface) =
     if f.fs_quantum = `Quantum then
     {oi_calls = List.filter ( (^~) EcEnv.Fun.is_quantum env) oi.oi_calls}
     else 
-    if quantum = `Classical then
-    {oi_calls = List.filter ( (^~) EcEnv.Fun.is_classical env) oi.oi_calls}
-    else
     oi
     in
 
@@ -2023,6 +2045,39 @@ and transmodsig_body
   (items, ois)
 
 (* -------------------------------------------------------------------- *)
+and transqfunctor (env : EcEnv.env) (qf : pqfunctor) =
+  let name  = EcIdent.create (unloc qf.qf_name) in
+  let tysig_out, sig_out = transmodtype env qf.qf_mtout in
+  let tysig_in , _       = transmodtype env qf.qf_mtin  in
+
+  let param_id =
+    match List.find_opt
+      (fun (_, mty) -> EcPath.p_equal mty.mt_name tysig_in.mt_name)
+      sig_out.mis_params with
+    | Some (id, _) -> id
+    | None ->
+      tyerror (loc qf.qf_mtin) env (InvalidModSig MTS_QFunctorInNotParam) in
+
+  if tysig_out.mt_quantum <> `Quantum then 
+      tyerror (loc qf.qf_mtin) env (QFunctorNotQuantum tysig_out);
+  if tysig_in.mt_quantum <> `Quantum then 
+      tyerror (loc qf.qf_mtin) env (QFunctorNotQuantum tysig_in);
+  (* Single positive restriction: the output module can only use its
+     parameter whose type matches the input module type *)
+  let mr : mod_restr =
+    { ur_pos = Some (Sx.empty, Sm.singleton (EcPath.mident param_id));
+      ur_neg = (Sx.empty, Sm.empty); } in
+  
+  (* The input parameter is applied first, in [Q(A)(...)]: move it to the
+     front, the remaining ones keep their order. *)
+  let (inp, others) =
+    List.partition (fun (id, _) -> EcIdent.id_equal id param_id)
+      sig_out.mis_params in
+  let sig_out = { sig_out with mis_params = inp @ others } in
+
+  EcTheory.module_expr_of_module_sig ~isqfunctor:true name (tysig_out, mr) sig_out
+
+
 and transmod ~attop (env : EcEnv.env) (me : pmodule_def) =
   let (_, me') = transmod_header ~attop env me.ptm_header [] me.ptm_body in
   me' 
@@ -3805,7 +3860,7 @@ and check_quantumness env stmt is_qfun =
     | Sasgn (lv, _) -> lv_has_no_glob lv
     | Scall (lv, p, _) ->
         ofold (fun lv b -> b && lv_has_no_glob lv) true lv
-        && not (called_from_qmodule p)
+        && not (called_from_qmodule p) && EcEnv.Fun.is_quantum p env 
     | _ -> false
   in
   if is_qfun = `Quantum then List.for_all check_instr stmt.s_node else true
@@ -3851,4 +3906,3 @@ let get_field (typ, ty) env =
         (get_instances (typ, ty) env);
       None
     with E.Found cr -> Some cr
-

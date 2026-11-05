@@ -797,6 +797,7 @@ and subst_module_body (s : subst) (body : module_body) =
 
   | ME_Decl p -> ME_Decl (subst_mty_mr s p)
   | ME_QDecl p -> ME_QDecl (subst_mty_mr s p)
+  | ME_QFunctor p -> ME_QFunctor (subst_mty_mr s p)
 
 (* -------------------------------------------------------------------- *)
 and subst_module_comps (s : subst) (comps : module_comps) =

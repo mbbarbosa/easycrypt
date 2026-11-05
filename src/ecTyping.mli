@@ -69,6 +69,8 @@ type modapp_error =
 | MAE_WrongArgCount      of int * int  (* expected, got *)
 | MAE_InvalidArgType     of EcPath.mpath * tymod_cnv_failure
 | MAE_AccesSubModFunctor
+| MAE_NotAQFunctor
+| MAE_TooManyArgGroups
 
 type modtyp_error =
 | MTE_IncludeFunctor
@@ -78,6 +80,7 @@ type modtyp_error =
 type modsig_error =
 | MTS_DupProcName of symbol
 | MTS_DupArgName  of symbol * symbol
+| MTS_QFunctorInNotParam
 
 type modupd_error =
 | MUE_Functor
@@ -176,6 +179,7 @@ type tyerror =
 | NotAnExpression        of [`Unknown | `LL | `QB | `Pr | `Logic | `Glob | `MemSel]
 | InvalidInstrForQProc
 | ClAbsModNoQprocCalls
+| QFunctorNotQuantum of module_type
 
 exception TymodCnvFailure of tymod_cnv_failure
 exception TyError of EcLocation.t * env * tyerror
@@ -263,6 +267,7 @@ val trans_restr_for_modty :
 
 val transmodsig  : env -> pinterface -> top_module_sig
 val transmodtype : env -> pmodule_type -> module_type * module_sig
+val transqfunctor : env -> pqfunctor -> module_expr
 val transmod     : attop:bool -> env -> pmodule_def -> module_expr
 
 val trans_topmsymbol : env -> pmsymbol located -> mpath

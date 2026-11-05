@@ -39,8 +39,13 @@ let rec strip_forall (f : form) : form =
   | Fquant (Lforall, _, f') -> strip_forall f'
   | _ -> f
 
-let check (a : EcDecl.axiom) (callee : xpath) (f : xpath) (o : xpath) (env : env) : bool =
-  let form = strip_forall a.ax_spec in
+let is_qbound (spec : form) : bool =
+  match (strip_forall spec).f_node with
+  | Fqbound _ -> true
+  | _ -> false
+
+let check (spec : form) (callee : xpath) (f : xpath) (o : xpath) (env : env) : bool =
+  let form = strip_forall spec in
   match form.f_node with
   | Fqbound qb ->(*
     begin 
@@ -89,7 +94,20 @@ let check (a : EcDecl.axiom) (callee : xpath) (f : xpath) (o : xpath) (env : env
 let sum_int_forms (fs : form list) : form =
   List.fold_left f_int_add_simpl f_i0 fs
 
-let rec qbound_concrete (fb : stmt) (o : xpath) (env : env) =
+(* Qbound formulas that may serve as bounds: the qbound axioms of the
+   environment, followed by the qbound hypotheses of the proof context
+   (universally quantified on modules or not). *)
+let qbound_candidates (env : env) (hyps : LDecl.hyps) : form list =
+  let axs = List.snd (Ax.all ~check:(fun _ a -> is_qbound a.ax_spec) env) in
+  let axs = List.map (fun a -> a.ax_spec) axs in
+  let lcs = (LDecl.tohyps hyps).EcBaseLogic.h_local in
+  let lcs = List.filter_map (fun (_, lk) ->
+    match lk with
+    | EcBaseLogic.LD_hyp f when is_qbound f -> Some f
+    | _ -> None) lcs in
+  axs @ lcs
+
+let rec qbound_concrete (fb : stmt) (o : xpath) (env : env) (qbs : form list) =
   let is = fb.s_node in 
   let doit i =
     match i.i_node with
@@ -103,16 +121,16 @@ let rec qbound_concrete (fb : stmt) (o : xpath) (env : env) =
        if x_equal o x then f_i1
        else
         match f'.f_def with
-        | FBdef fdef -> f_int_mul_simpl cmag (qbound_concrete fdef.f_body o env)
+        | FBdef fdef -> f_int_mul_simpl cmag (qbound_concrete fdef.f_body o env qbs)
         | FBabs oi -> (*List.iter (fun x -> Format.eprintf "oracle : %s\n%!" (EcPath.x_tostring x)) oi.oi_calls;*)
-                      f_int_mul_simpl cmag (qbound_abstract x oi o env)
+                      f_int_mul_simpl cmag (qbound_abstract x oi o env qbs)
         | _ -> assert false
         end 
     | _ -> f_i0
   in
   sum_int_forms (List.map doit is)
 
-and qbound_abstract (callee : xpath) (ois : oracle_info) (o : xpath) (env : env) =
+and qbound_abstract (callee : xpath) (ois : oracle_info) (o : xpath) (env : env) (qbs : form list) =
   let ois = List.map (NormMp.norm_xfun env) ois.oi_calls in
   List.iter (fun x -> Format.eprintf "oracle : %s\n%!" (EcPath.x_tostring x)) ois;
   let doit oi =
@@ -125,18 +143,18 @@ and qbound_abstract (callee : xpath) (ois : oracle_info) (o : xpath) (env : env)
     (*Format.eprintf "cmag: %s\n%!" (EcFol.dump_f cmag);*)
     let qo =
     match f.f_def with
-    | FBdef fdef -> f_int_mul_simpl cmag (qbound_concrete fdef.f_body o env)
-    | FBabs ois -> f_int_mul_simpl cmag (qbound_abstract oi ois o env)
+    | FBdef fdef -> f_int_mul_simpl cmag (qbound_concrete fdef.f_body o env qbs)
+    | FBabs ois -> f_int_mul_simpl cmag (qbound_abstract oi ois o env qbs)
     | _ ->  assert false
     in
-    let l = List.snd (Ax.all ~check:(fun _ a -> List.exists (fun o' -> check a callee o' oi env && not (x_equal o o')) ois) env) in
+    let l = List.filter (fun spec -> List.exists (fun o' -> check spec callee o' oi env && not (x_equal o o')) ois) qbs in
     if List.is_empty l then f_i0
     else
-    match (strip_forall (List.hd l).ax_spec).f_node with Fqbound qb -> Format.eprintf "hit! \n%!"; f_int_mul qb.qb_bound qo | _ -> assert false
+    match (strip_forall (List.hd l)).f_node with Fqbound qb -> Format.eprintf "hit! \n%!"; f_int_mul qb.qb_bound qo | _ -> assert false
   in
-  let l = List.snd (Ax.all ~check:(fun _ a -> List.exists (fun o' -> check a callee o' o env) ois) env) in
+  let l = List.filter (fun spec -> List.exists (fun o' -> check spec callee o' o env) ois) qbs in
   let qb = if List.is_empty l then f_i0 else
-    match (strip_forall (List.hd l).ax_spec).f_node with Fqbound qb -> qb .qb_bound| _ -> assert false in
+    match (strip_forall (List.hd l)).f_node with Fqbound qb -> qb .qb_bound| _ -> assert false in
   sum_int_forms (List.map doit ois) |> f_int_add_simpl qb
 
 
@@ -148,5 +166,6 @@ let process_qbound (tc : tcenv1) =
   let o = orcl_of_qbound q in
   let f = Fun.by_xpath x env in
   let rec body f = match f.f_def with | FBdef fb -> fb.f_body | FBalias x -> body (Fun.by_xpath x env) | _ -> assert false in
-  let sum = match f.f_def with | FBabs ois -> qbound_abstract x ois o env | _ -> qbound_concrete (body f) o env in
+  let qbs = qbound_candidates env (FApi.tc1_hyps tc) in
+  let sum = match f.f_def with | FBabs ois -> qbound_abstract x ois o env qbs | _ -> qbound_concrete (body f) o env qbs in
   FApi.xmutate1 tc `Qbound [(f_int_le sum qb)]

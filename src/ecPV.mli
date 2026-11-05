@@ -123,6 +123,7 @@ val lp_write_r :                 lvalue     pvaccess
 val i_write_r  : ?except:Sx.t -> instr      pvaccess
 val is_write_r : ?except:Sx.t -> instr list pvaccess
 val s_write_r  : ?except:Sx.t -> stmt       pvaccess
+val get_abs_functor : xpath -> mpath list
 val f_write_r  : ?except:Sx.t -> xpath      pvaccess
 
 val e_read_r   : expr       pvaccess

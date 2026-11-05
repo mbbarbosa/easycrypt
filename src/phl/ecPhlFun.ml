@@ -61,6 +61,12 @@ let lossless_hyps env top sub =
     f_forall bd (f_imps hyps concl)
 
 (* -------------------------------------------------------------------- *)
+(* Losslessness of a concrete application of an abstract functor, such as
+   [Find(Awrap(A),H(I)).find]: the function itself, given its oracles. *)
+let lossless_hyps_app (f : xpath) oi =
+  f_imps (List.map f_losslessF (OI.allowed oi)) (f_losslessF f)
+
+(* -------------------------------------------------------------------- *)
 let subst_pre env fs (m : memory) s =
   let fresh ov =
     match ov.ov_name with
@@ -155,20 +161,25 @@ let t_fun_def = FApi.t_low0 "fun-def" t_fun_def_r
 
 (* -------------------------------------------------------------------- *)
 module FunAbsLow = struct
+  (* The modules whose state an abstract function uses (see [EcPV.get_abs_functor]) *)
+  let abs_states env f = EcPV.get_abs_functor (EcEnv.NormMp.norm_xfun env f)
+
   (* ------------------------------------------------------------------ *)
   let hoareF_abs_spec _pf env f inv =
-    let (top, _, oi, _) = EcLowPhlGoal.abstract_info env f in
+    let (_, _, oi, _) = EcLowPhlGoal.abstract_info env f in
+    let tops = abs_states env f in
     let fv = PV.fv env inv.m inv.inv in
-    PV.check_depend env fv top;
+    List.iter (PV.check_depend env fv) tops;
     let ospec o = f_hoareF inv o inv in
     let sg = List.map ospec (OI.allowed oi) in
     (inv, inv, sg)
 
   (* ------------------------------------------------------------------ *)
   let ehoareF_abs_spec _pf env f (inv: ss_inv) =
-    let (top, _, oi, _) = EcLowPhlGoal.abstract_info env f in
+    let (_, _, oi, _) = EcLowPhlGoal.abstract_info env f in
+    let tops = abs_states env f in
     let fv = PV.fv env inv.m inv.inv in
-    PV.check_depend env fv top;
+    List.iter (PV.check_depend env fv) tops;
     let ospec o = f_eHoareF inv o inv in
     let sg = List.map ospec (OI.allowed oi) in
     (inv, inv, sg)
@@ -176,35 +187,48 @@ module FunAbsLow = struct
   (* ------------------------------------------------------------------ *)
   let bdhoareF_abs_spec pf env f inv =
     let (top, _, oi, _) = EcLowPhlGoal.abstract_info env f in
+    let tops = abs_states env f in
     let fv = PV.fv env inv.m inv.inv in
 
-    PV.check_depend env fv top;
+    List.iter (PV.check_depend env fv) tops;
     let ospec o =
-      check_oracle_use pf env top o;
+      List.iter (fun top -> check_oracle_use pf env top o) tops;
       f_bdHoareF inv o inv FHeq {m=inv.m;inv=f_r1} in
 
     let sg = List.map ospec (OI.allowed oi) in
-    (inv, inv, lossless_hyps env top f.x_sub :: sg)
+    let nf = EcEnv.NormMp.norm_xfun env f in
+    let lossless =
+      match nf.x_top.m_top with
+      | `Local _ -> lossless_hyps env top f.x_sub
+      | `Concrete _ -> lossless_hyps_app nf oi in
+    (inv, inv, lossless :: sg)
 
   (* ------------------------------------------------------------------ *)
   let equivF_abs_spec pf env fl fr (inv: ts_inv) =
-    let (topl, _fl, oil, sigl), (topr, _fr, oir, sigr) =
+    let (_, nfl, oil, sigl), (_, nfr, oir, sigr) =
       EcLowPhlGoal.abstract_info2 env fl fr
     in
+    (* The modules whose state the two functions share: the abstract
+       module itself, or the modules a qfunctor acts upon. *)
+    let topsl = EcPV.get_abs_functor nfl in
+    let topsr = EcPV.get_abs_functor nfr in
+    if List.length topsl <> List.length topsr then
+      EcCoreGoal.tacuerror "call: the two functions do not have the same state";
 
     let ml, mr = inv.ml, inv.mr in
     let fvl = PV.fv env inv.ml inv.inv in
     let fvr = PV.fv env inv.mr inv.inv in
-    PV.check_depend env fvl topl;
-    PV.check_depend env fvr topr;
-    let eqglob = ts_inv_eqglob topl ml topr mr in
+    List.iter (PV.check_depend env fvl) topsl;
+    List.iter (PV.check_depend env fvr) topsr;
+    let eqglobs =
+      List.map2 (fun topl topr -> ts_inv_eqglob topl ml topr mr) topsl topsr in
 
     let ospec o_l o_r =
       let use =
         try
-          check_oracle_use pf env topl o_l;
+          List.iter (fun topl -> check_oracle_use pf env topl o_l) topsl;
           if   EcPath.x_equal o_l o_r
-          then check_oracle_use pf env topl o_r;
+          then List.iter (fun topr -> check_oracle_use pf env topr o_r) topsr;
           false
         with _ -> true
       in
@@ -220,7 +244,7 @@ module FunAbsLow = struct
       let eq_res =
         f_eqres fo_l.f_sig.fs_ret ml fo_r.f_sig.fs_ret mr in
 
-      let invs = if use then [eqglob; inv] else [inv] in
+      let invs = if use then eqglobs @ [inv] else [inv] in
       let pre  = map_ts_inv (fun invs -> EcFol.f_ands (eq_params :: invs)) invs in
       let post = map_ts_inv (fun invs -> EcFol.f_ands (eq_res :: invs)) invs in
       f_equivF pre o_l o_r post
@@ -234,9 +258,9 @@ module FunAbsLow = struct
         sigr.fs_arg sigr.fs_anames mr in
 
     let eq_res = ts_inv_eqres sigl.fs_ret ml sigr.fs_ret mr in
-    let lpre   = [eqglob;inv] in
+    let lpre   = eqglobs @ [inv] in
     let pre    = map_ts_inv (fun lpre -> f_ands (eq_params::lpre)) lpre in
-    let post   = map_ts_inv f_ands [eq_res; eqglob; inv] in
+    let post   = map_ts_inv f_ands (eq_res :: (eqglobs @ [inv])) in
 
     (pre, post, sg)
 end

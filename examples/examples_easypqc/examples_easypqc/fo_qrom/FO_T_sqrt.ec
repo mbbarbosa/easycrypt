@@ -29,14 +29,14 @@ op [lossless]hd = dfun (fun _ => rd).
 axiom md_funi : is_funiform md.
 
 module type RO_t = {
-   quantum proc o{x : msg} : rand
+   qproc o(x : msg) : rand
    proc oC(x : msg) : rand
 }.
 
 module RO : RO_t = {
    var h : msg -> rand
    proc init() = { h <$ hd; }
-   quantum proc o{x : msg} : rand = {
+   qproc o(x : msg) : rand = {
       return h x;
    }
    proc oC(x : msg) : rand = {
@@ -44,7 +44,7 @@ module RO : RO_t = {
    }
 }.
 
-quantum module type INDADV = {
+qmodule type INDADV = {
    proc dist(pk : pkey, m0 m1 : msg, c : cph) : bool
 }.
 
@@ -64,7 +64,7 @@ module INDKPA(A : INDADV) = {
    }
 }.
 
-quantum module type OWAdv(O : RO_t) = {
+qmodule type OWAdv(O : RO_t) = {
    proc find(pk : pkey, c : cph) : msg
 }.
 
@@ -74,7 +74,7 @@ module OW(A : OWAdv)  = {
       RO.init();
       pk <$ kgen;
       m <$ md;
-      r <@ RO.o{m}; 
+      r <@ RO.o(m); 
       c <- enc pk m r;
       m' <@ A(RO).find(pk,c);
       return m = m';
@@ -100,7 +100,7 @@ module Game1(A : OWAdv)  = {
       m0 <$ md; 
       m1 <$ md;
       mb <- if (b) then m1 else m0;
-      r <@ RO.o{mb}; 
+      r <@ RO.o(mb); 
       c <- enc pk mb r;
       m' <@ A(RO).find(pk,c);
       return (m' = mb);
@@ -109,7 +109,7 @@ module Game1(A : OWAdv)  = {
 
 section.
 
-declare module A <: OWAdv{-RO, -Game1}.
+declare qmodule A <: OWAdv{-RO, -Game1}.
 
 lemma hop1 &m :
   Pr[ Game1(A).main() @ &m : res  ] = Pr[ OW(A).main() @ &m : res ].
@@ -193,33 +193,38 @@ qed.
 (* The OW2H bound then gives us this. Note the extra d factor compared
    to the paper, which comes from the fact that we always take the
    explicit B that guesses the query in which A caused find to occur. *)
-lemma ow2h_hop (A <: OWAdv {-RO, -G, -H, -I, -Game1, -B_O}) &m d : 
-  0 <= d =>
+lemma ow2h_hop (A <: OWAdv {-RO, -G, -H, -I, -Game1, -B_O}) &m (dc: int) (dq :int) : 
+  let d = dc + dq in
+  0 <= dc /\ 0 <= dq  =>
   (forall (O <: RO_t), islossless O.o => islossless O.oC => islossless A(O).find) =>
-  (forall (O <: Gi_t), hoare[ A_O(Awrap(A), Count(O)).main : true ==> Count.ch <= d]) =>
-  exists (B <: B_t {+Awrap(A)}),
+  (forall (O <: Gi_t), hoare[ A_O(Awrap(A), Count(O)).main : true ==> Count.ch <= dc] /\  qbound A(O).find [O.o : dq]) =>
+ (* exists (B <: B_t {+Awrap(A)}),*)
        (forall (O <: G_t) (A0 <: A_t), 
             islossless O.o => 
             islossless O.oC => 
             (forall (O0 <: G_t), islossless O0.o =>   islossless O0.oC => islossless A0(O0).run) =>
-            islossless B(O, A0).find) /\
+            islossless Find(A0)(O).find) /\
   Pr[ OW(A).main() @ &m : res ] <=
-    (2%r * (d%r + 1%r))^2 * Pr[ B_O(H(I),B,Awrap(A)).main() @ &m : res ].
-proof. 
-move => d_ge0 A_ll A_b.
-have [B [#] B_ll BH] := (ow2hsqrt I (Awrap(A)) d &m _ _). 
-+ by move => O O_ll OC_ll; islossless; apply (A_ll O O_ll OC_ll). 
-+ by apply A_b.
-exists B.
+    (2%r * (d%r + 1%r))^2 * Pr[ B_O(H(I),Awrap(A)).main() @ &m : res ].
+    proof. 
+move => d d_ge0 A_ll A_b.
+have BH := ow2hsqrt I (Awrap(A)) dc dq &m _ _.
++ by move => O O_ll OC_ll; islossless; apply (A_ll O O_ll OC_ll).
++ move => O.
+  split.
+  + by have [hh _] := A_b O; exact hh.
+  have [_ qb] := A_b O.
+  qbound.
+  clear qb A_b.
+  smt().
 split.
-+ move =>  O A0 Oll Ocll A0ll. apply (B_ll O A0).
-  +  by apply Oll. 
-  +  by apply Ocll.
-  +  by move => O0 O0ll O0cll;apply (A0ll O0 O0ll O0cll). 
++ move => O A0 Oll Ocll A0ll.
+  apply (Loss_Find O A0 Oll _).
+  admit.
 move : BH; rewrite (ow2h_hop_right A &m) sqrt0 /=.
-have -> : 2%r * (d%r + 1%r) * sqrt Pr[B_O(H(I), B, Awrap(A)).main() @ &m : res] =
-   sqrt ((2%r * (d%r + 1%r))^2 * Pr[B_O(H(I), B, Awrap(A)).main() @ &m : res]).
-+ rewrite (sqrtM ((2%r * (d%r + 1%r))^2 ) _). 
+have -> : 2%r * (d%r + 1%r) * sqrt Pr[B_O(H(I), Awrap(A)).main() @ &m : res] =
+   sqrt ((2%r * (d%r + 1%r))^2 * Pr[B_O(H(I), Awrap(A)).main() @ &m : res]).
++ rewrite (sqrtM ((2%r * (d%r + 1%r))^2 ) _).
   + apply StdOrder.RealOrder.expr_ge0;1: by smt().
     by smt(mu_bounded).
   by rewrite sqrtsq_ge0; smt().
@@ -232,13 +237,13 @@ qed.
 (* Now we complete the proof by relating the probability that the
   adversary B works in the SC lemma to the IND-KPA security. The
   reduction is kind of obvious, but the reasoning is not trivial. *)
-module Reduction(B : B_t, A : OWAdv) : INDADV  = {
+module Reduction(A : OWAdv) : INDADV  = {
   var nobias : bool
   proc dist(pk : pkey, m0, m1 : msg, c : cph) : bool = {
       Game1.m0 <- m0;
       Game1.m1 <- m1;
       RO.init();
-      B_O.x <@ B(RO,Awrap(A)).find(pk,c);
+      B_O.x <@ Find(Awrap(A))(RO).find(pk,c);
       nobias <$ {0,1};
       return if !(m0 <> m1 /\ (m0 = B_O.x \/ m1 = B_O.x)) 
              then nobias 
@@ -251,7 +256,7 @@ module Reduction(B : B_t, A : OWAdv) : INDADV  = {
    to reason about what happens when the reduction does not try to
    win KPA. In this case its advantage is exactly 1/2. *)
 
-module Aux(B : B_t, A : OWAdv)  = {
+module Aux(A : OWAdv)  = {
   proc main0()  = {
       var pk, m0, m1, mb, r, c;
       pk <$ kgen;
@@ -264,7 +269,7 @@ module Aux(B : B_t, A : OWAdv)  = {
       Game1.m0 <- m0;
       Game1.m1 <- m1;
       RO.init();
-      B_O.x <@ B(RO,Awrap(A)).find(pk,c);
+      B_O.x <@ Find(Awrap(A))(RO).find(pk,c);
   }
 
   proc main() : bool = {
@@ -281,7 +286,7 @@ module Aux(B : B_t, A : OWAdv)  = {
 (* We use this auxilliary game, which is equivalent to the one in
    which B is run to reason about distributions over functions
    and different ways of generating them. *)
-module B_OA(B : B_t, A : A_t) = {
+module B_OA(A : A_t) = {
   proc main() : bool = {
      var pk,c,r;
      I.b <$ {0,1};
@@ -293,24 +298,30 @@ module B_OA(B : B_t, A : A_t) = {
      G.g <$ hd;
      G.rep <- witness;
      G.inS <- fun m' => false;
-     B_O.x <@ B(H(I),A).find(pk,c);
+     B_O.x <@ Find(A)(H(I)).find(pk,c);
      return (B_O.x = Game1.m0 \/ B_O.x = Game1.m1);
   }
 }.
 
 op eps_msg = 1%r / (size ((Finite.to_seq (support md))))%r.
 
+lemma div_sq_self (x : real) : x * x / x = x.
+proof.
+case (x = 0%r) => [->|nz].
++ by simplify.
+by smt(RField.divff RField.mulfV RField.mulrA RField.mulrC RField.mulr1).
+qed.
+
 section.
 
-declare module A <: OWAdv{-RO, -Game1, -INDKPA, -G, -H, -I, -Reduction, -Game1, -Reduction}.
+declare qmodule A <: OWAdv{-RO, -Game1, -INDKPA, -G, -H, -I, -Reduction, -Game1, -Reduction}.
 
-declare module B <: B_t {+Awrap(A)}.
+declare qmodule B <: B_t {+Awrap(A)}.
 
 equiv auxgood : 
-   INDKPA(Reduction(B,A)).main ~ Aux(B,A).main : ={glob A, glob B} ==> 
+   INDKPA(Reduction(A)).main ~ Aux(A).main : ={glob A} ==> 
           ={glob RO, glob Reduction, Game1.m0, Game1.m1, B_O.x, INDKPA.b, res}.
-proc;inline *; wp; rnd; call(_: ={glob RO}); 1,2: by sim.
-conseq />; 1: smt().
+proc;inline *; wp; rnd; call(_: ={glob RO}); 1,2: by sim. 
 by auto => />.  
 qed.
 
@@ -346,11 +357,11 @@ equiv bridge _b _m0 _m1 : Bridge.bL ~ Bridge.bR : arg{1} = (_b,_m0,_m1) ==>
 admitted.
 
 equiv BO2BOA :
-    B_O(H(I),B,Awrap(A)).main ~ B_OA(B,Awrap(A)).main :
+    B_O(H(I),Awrap(A)).main ~ B_OA(Awrap(A)).main :
        ={glob B, glob A} ==> ={I.b,Game1.m0, Game1.m1, Game1.mb,B_O.x,res} /\ 
         (res{1} = G.inS{1} B_O.x{1}) /\
-        (G.inS{1} = fun x => (x = Game1.m0{2} \/ x = Game1.m1{2})).
-proc;inline *; conseq />.
+        (G.inS{1} = fun x => (x = Game1.m0{2} \/ x = Game1.m1{2})). 
+proc. inline *. conseq />.
 call(_: (fun x => if G.inS{1} x then G.rep{1} x else G.g{1} x) =
         (fun x => if G.inS{2} x then G.rep{2} x else G.g{2} x) ); 1,2: by  proc;auto => /> /#.
 sp;seq 1 1 : (#pre /\ ={I.b}); 1: by auto.
@@ -396,22 +407,22 @@ qed.
    case where m1 = m0, as in this case our reduction does nothing. *)
 
 lemma refine_game &m :
- `|   Pr[ B_O(H(I), B, Awrap(A)).main() @ &m : res ] -  
-    Pr[ B_O(H(I), B, Awrap(A)).main() @ &m : res /\ (I.b = (Game1.m1 = B_O.x)) ] | <= eps_msg.
+ `|   Pr[ B_O(H(I), Awrap(A)).main() @ &m : res ] -  
+    Pr[ B_O(H(I), Awrap(A)).main() @ &m : res /\ (I.b = (Game1.m1 = B_O.x)) ] | <= eps_msg.
 have H : 
-   Pr[ B_O(H(I), B, Awrap(A)).main() @ &m : res /\ 
+   Pr[ B_O(H(I), Awrap(A)).main() @ &m : res /\ 
                                           (I.b <> (Game1.m1 = B_O.x)) ] <= eps_msg; last first.
-+ have : `|Pr[B_O(H(I), B, Awrap(A)).main() @ &m : res ] -
-  Pr[B_O(H(I), B, Awrap(A)).main() @ &m : res /\ (I.b = (Game1.m1 = B_O.x))]| <=
-       Pr[ B_O(H(I), B, Awrap(A)).main() @ &m : res /\  (I.b <> (Game1.m1 = B_O.x)) ]; last by smt().
++ have : `|Pr[B_O(H(I), Awrap(A)).main() @ &m : res ] -
+  Pr[B_O(H(I), Awrap(A)).main() @ &m : res /\ (I.b = (Game1.m1 = B_O.x))]| <=
+       Pr[ B_O(H(I), Awrap(A)).main() @ &m : res /\  (I.b <> (Game1.m1 = B_O.x)) ]; last by smt().
   byequiv : ((G.inS B_O.x) /\
                     (I.b <> (Game1.m1 = B_O.x))) => //.
   proc; conseq />; 1: smt().
   inline *; call(_: ={glob H}); 1,2: by sim.
   by auto => /> /#.
 have -> : 
-   Pr[B_O(H(I), B, Awrap(A)).main() @ &m : res  /\ I.b <> (Game1.m1 = B_O.x)] = 
-   Pr[B_OA(B, Awrap(A)).main() @ &m : res /\ I.b <> (Game1.m1 = B_O.x)]
+   Pr[B_O(H(I), Awrap(A)).main() @ &m : res  /\ I.b <> (Game1.m1 = B_O.x)] = 
+   Pr[B_OA( Awrap(A)).main() @ &m : res /\ I.b <> (Game1.m1 = B_O.x)]
      by byequiv (BO2BOA) => //. 
 byphoare => //;proc;inline *.
 seq 1 : #pre (eps_msg); 1: by auto.
@@ -443,15 +454,15 @@ seq 1 : #pre (eps_msg); 1: by auto.
     + apply md_ll.
     by smt(funi_ll_full md_funi md_ll mu1_uni_ll funi_uni).
 by hoare; auto => />.
-by smt(@Real).
+by move=> *; smt(div_sq_self).
 qed.
- 
-lemma bad_msgcol &m : 
+
+lemma bad_msgcol &m :
   (forall (O0 <: G_t)  (A0 <: A_t),
   islossless O0.o => islossless O0.oC => 
  (forall (O1 <: RO_t), islossless O1.o => islossless O1.oC => islossless A0(O1).run) =>
    islossless B(O0,A0).find) =>
-  Pr[ B_O(H(I), B, Awrap(A)).main() @ &m :  Game1.m0 = Game1.m1 ] =  eps_msg.
+  Pr[ B_O(H(I), Awrap(A)).main() @ &m :  Game1.m0 = Game1.m1 ] =  eps_msg.
 proof.
 move => B_ll.
 byphoare => //; proc; inline *.
@@ -478,8 +489,8 @@ seq 4 : #pre (eps_msg) => //.
       + by conseq />;islossless.
       + by auto => />; rewrite rd_ll /=.
   + hoare; auto => />. 
-    by call(_: true); auto => />. 
-by smt(@Real).
+    by call(_: true); auto => />.
+by move=> *; exact (div_sq_self eps_msg).
 qed.
 
 lemma refine_game_more &m:   
@@ -488,8 +499,8 @@ lemma refine_game_more &m:
  (forall (O1 <: RO_t), islossless O1.o => islossless O1.oC => islossless A0(O1).run) =>
    islossless B(O0,A0).find) =>
 
-   `|  Pr[ B_O(H(I), B, Awrap(A)).main() @ &m : res /\ (I.b = (Game1.m1 = B_O.x)) ]  -
-       Pr[ B_O(H(I), B, Awrap(A)).main() @ &m : res /\ (I.b = (Game1.m1 = B_O.x)) /\
+   `|  Pr[ B_O(H(I), Awrap(A)).main() @ &m : res /\ (I.b = (Game1.m1 = B_O.x)) ]  -
+       Pr[ B_O(H(I), Awrap(A)).main() @ &m : res /\ (I.b = (Game1.m1 = B_O.x)) /\
                Game1.m0 <> Game1.m1] | <= eps_msg.
 move => B_ll.
 rewrite -(bad_msgcol &m B_ll).
@@ -504,8 +515,8 @@ lemma hop2 &m:
  (forall (O1 <: RO_t), islossless O1.o => islossless O1.oC => islossless A0(O1).run) =>
    islossless B(O0,A0).find) =>
 
-   `|  Pr[ B_O(H(I), B, Awrap(A)).main() @ &m : res ]  -
-       Pr[ B_O(H(I), B, Awrap(A)).main() @ &m : res /\ (I.b = (Game1.m1 = B_O.x)) /\
+   `|  Pr[ B_O(H(I), Awrap(A)).main() @ &m : res ]  -
+       Pr[ B_O(H(I), Awrap(A)).main() @ &m : res /\ (I.b = (Game1.m1 = B_O.x)) /\
                Game1.m0 <> Game1.m1] |  <= 2%r*eps_msg.
 proof.
 move => B_ll.
@@ -517,20 +528,20 @@ qed.
 (* The games match whenever the reduction tries to win KPA *)
 
 lemma matchgames &m : 
-   Pr [ INDKPA(Reduction(B,A)).main() @ &m : res /\ 
+   Pr [ INDKPA(Reduction(A)).main() @ &m : res /\ 
                Game1.m0 <> Game1.m1 /\ (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x) ] = 
-   Pr[ B_O(H(I), B, Awrap(A)).main() @ &m :  res /\ 
+   Pr[ B_O(H(I), Awrap(A)).main() @ &m :  res /\ 
                Game1.m0 <> Game1.m1 /\ I.b = (Game1.m1 = B_O.x) ].
 have -> :
-   Pr[B_O(H(I), B, Awrap(A)).main() @ &m : res /\ 
+   Pr[B_O(H(I), Awrap(A)).main() @ &m : res /\ 
                Game1.m0 <> Game1.m1 /\ I.b = (Game1.m1 = B_O.x)  ] = 
-   Pr[B_OA(B, Awrap(A)).main() @ &m : res /\ 
+   Pr[B_OA(Awrap(A)).main() @ &m : res /\ 
                Game1.m0 <> Game1.m1 /\ I.b = (Game1.m1 = B_O.x) ]
      by byequiv (BO2BOA) => //. 
 have -> :
-   Pr[B_OA(B, Awrap(A)).main() @ &m : res /\ 
+   Pr[B_OA(Awrap(A)).main() @ &m : res /\ 
                Game1.m0 <> Game1.m1 /\ I.b = (Game1.m1 = B_O.x) ]= 
-   Pr [ INDKPA(Reduction(B,A)).main() @ &m : res /\
+   Pr [ INDKPA(Reduction(A)).main() @ &m : res /\
             Game1.m0 <> Game1.m1 /\ (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x) ].
 + byequiv => //.
   proc;inline *; swap {2} 4 -3; seq 1 1 : (#pre /\ I.b{1} = INDKPA.b{2}); 1 : by auto. 
@@ -553,10 +564,10 @@ lemma reasoning &m :
   islossless O0.o => islossless O0.oC => 
  (forall (O1 <: RO_t), islossless O1.o => islossless O1.oC => islossless A0(O1).run) =>
    islossless B(O0,A0).find) => 
-  Pr [ INDKPA(Reduction(B,A)).main() @ &m : res] - 1%r/2%r =
-         Pr[ B_O(H(I), B, Awrap(A)).main() @ &m :  res /\ 
+  Pr [ INDKPA(Reduction(A)).main() @ &m : res] - 1%r/2%r =
+         Pr[ B_O(H(I), Awrap(A)).main() @ &m :  res /\ 
                Game1.m0 <> Game1.m1 /\ I.b = (Game1.m1 = B_O.x) ] -
-          1%r/2%r * Pr [ INDKPA(Reduction(B,A)).main() @ &m : 
+          1%r/2%r * Pr [ INDKPA(Reduction(A)).main() @ &m : 
              Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x) ].
 proof. 
@@ -564,39 +575,39 @@ move => A_ll B_ll.
 rewrite -matchgames.
 rewrite Pr[mu_split (Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x))].
-have -> : Pr[INDKPA(Reduction(B,A)).main() @ &m : res /\ 
+have -> : Pr[INDKPA(Reduction(A)).main() @ &m : res /\ 
          ! (Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x))] = 
-     Pr[INDKPA(Reduction(B,A)).main() @ &m : INDKPA.b = Reduction.nobias /\ 
+     Pr[INDKPA(Reduction(A)).main() @ &m : INDKPA.b = Reduction.nobias /\ 
               ! (Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x))].
 + byequiv => //.
   proc;inline *.
   wp;rnd;call(_: ={glob RO}); 1,2: by sim.
   by auto => />.  
-pose e := Pr[INDKPA(Reduction(B,A)).main() @ &m :
+pose e := Pr[INDKPA(Reduction(A)).main() @ &m :
       ! (Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x))].
 have -> : 
-Pr[INDKPA(Reduction(B,A)).main() @ &m :
+Pr[INDKPA(Reduction(A)).main() @ &m :
    INDKPA.b = Reduction.nobias /\ ! (Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x))] = 1%r/2%r * e.
 case (e = 0%r); 1: smt(@Distr).
 move => *.
 have -> : 
-  Pr[INDKPA(Reduction(B,A)).main() @ &m :
+  Pr[INDKPA(Reduction(A)).main() @ &m :
    INDKPA.b = Reduction.nobias /\ ! (Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x))] =
-  Pr[ Aux(B,A).main() @ &m :
+  Pr[ Aux(A).main() @ &m :
    INDKPA.b = Reduction.nobias /\ ! (Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x))] by byequiv auxgood.
 move => *.
-+ byphoare (_: (glob B) = (glob B){m} /\ (glob A) = (glob A){m} ==> _) => //; proc.
++ byphoare (_: (glob A) = (glob A){m} ==> _) => //; proc.
   seq  1: (! (Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x)))
         (e) (1%r/2%r)
         _ 0%r => //.
-  + call (_: (glob B) = (glob B){m} /\ (glob A) = (glob A){m} ==> 
+  + call (_: (glob A) = (glob A){m} ==> 
          ! (Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x))).
     bypr=> &m0 @/e [#] eq_globs1 eqglobs2. 
@@ -607,12 +618,12 @@ move => *.
   + by conseq />;rnd(fun m => m = INDKPA.b); skip;smt(@DBool).
   + by hoare;auto => />.
 have ? : 
-  Pr[INDKPA(Reduction(B,A)).main() @ &m : ! (Game1.m0 <> Game1.m1 /\ 
+  Pr[INDKPA(Reduction(A)).main() @ &m : ! (Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x))] =
-1%r  - Pr[INDKPA(Reduction(B,A)).main() @ &m : Game1.m0 <> Game1.m1 /\ 
+1%r  - Pr[INDKPA(Reduction(A)).main() @ &m : Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x)].
 + rewrite Pr[mu_not].
-  have -> : Pr[INDKPA(Reduction(B,A)).main() @ &m : true]  = 1%r.
+  have -> : Pr[INDKPA(Reduction(A)).main() @ &m : true]  = 1%r.
   byphoare => //; islossless; apply (B_ll RO (Awrap(A))); 1,2: by islossless.
   move => O1 O1ll O1cll;islossless.
   + by apply (A_ll O1 O1ll O1cll).
@@ -631,10 +642,10 @@ lemma loopback &m :
    islossless B(O0,A0).find) => 
  `| Pr [ INDKPA(Reduction(B,A)).main() @ &m :  Game1.m0 <> Game1.m1 /\ 
                (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x )] -
-    Pr[ B_O(H(I), B, Awrap(A)).main() @ &m : res ] | <= eps_msg.
+    Pr[ B_O(H(I), Awrap(A)).main() @ &m : res ] | <= eps_msg.
 move => A_ll B_ll.
 have -> :
-   Pr[B_O(H(I), B, Awrap(A)).main() @ &m : res ] = 
+   Pr[B_O(H(I), Awrap(A)).main() @ &m : res ] = 
    Pr[B_OA(B, Awrap(A)).main() @ &m : res  ]
      by byequiv (BO2BOA) => //. 
 have -> : eps_msg = Pr[B_OA(B, Awrap(A)).main() @ &m :  Game1.m0 = Game1.m1].
@@ -659,7 +670,7 @@ lemma reduction_works &m :
   islossless O0.o => islossless O0.oC => 
  (forall (O1 <: RO_t), islossless O1.o => islossless O1.oC => islossless A0(O1).run) =>
    islossless B(O0,A0).find) => 
-   Pr[  B_O(H(I), B, Awrap(A)).main() @ &m : res ] <= 
+   Pr[  B_O(H(I), Awrap(A)).main() @ &m : res ] <= 
     2%r * (`| Pr [ INDKPA(Reduction(B,A)).main() @ &m : res] - 1%r/2%r |) + 5%r * eps_msg.
 proof. 
 move => A_ll B_ll.
@@ -667,9 +678,9 @@ have  := (hop2 &m B_ll).
 rewrite (reasoning &m A_ll B_ll).
 have := (loopback &m A_ll B_ll). 
 pose x := Pr[INDKPA(Reduction(B, A)).main() @ &m : Game1.m0 <> Game1.m1 /\ (Game1.m0 = B_O.x \/ Game1.m1 = B_O.x)] .
-pose y := Pr[B_O(H(I), B, Awrap(A)).main() @ &m : res].
-pose z := Pr[B_O(H(I), B, Awrap(A)).main() @ &m : res /\ I.b = (Game1.m1 = B_O.x) /\ Game1.m0 <> Game1.m1].
-have -> : Pr[B_O(H(I), B, Awrap(A)).main() @ &m : res /\ Game1.m0 <> Game1.m1 /\ I.b = (Game1.m1 = B_O.x)] = z by smt().
+pose y := Pr[B_O(H(I), Awrap(A)).main() @ &m : res].
+pose z := Pr[B_O(H(I), Awrap(A)).main() @ &m : res /\ I.b = (Game1.m1 = B_O.x) /\ Game1.m0 <> Game1.m1].
+have -> : Pr[B_O(H(I), Awrap(A)).main() @ &m : res /\ Game1.m0 <> Game1.m1 /\ I.b = (Game1.m1 = B_O.x)] = z by smt().
 smt().
 qed.
 

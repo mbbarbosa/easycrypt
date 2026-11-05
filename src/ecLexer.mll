@@ -189,6 +189,7 @@
     "declare"     , DECLARE    ;        (* KW: global *)
     "hint"        , HINT       ;        (* KW: global *)
     "qmodule"     , QMODULE    ;        (* KW: global *)
+    "qfunctor"    , QFUNCTOR   ;        (* KW: global *)
     "module"      , MODULE     ;        (* KW: global *)
     "of"          , OF         ;        (* KW: global *)
     "const"       , CONST      ;        (* KW: global *)

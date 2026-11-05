@@ -332,7 +332,7 @@ clone import SemiConstDistr with
 section OW.
 
 declare qmodule A <: AdvEUF_QROM { -QRO, -EUF, -B, -Wrap, -SCD}.
-declare qmodule H <: QRO{-A, -Wrap}.
+declare module H <: QRO{-A, -Wrap}.
 declare module S <: OrclSign{-A}.
  
 declare axiom A_ll (H <: QROq{-A}) (S <: OrclSign{-A}) : 
@@ -881,7 +881,13 @@ proof.
              (G1.logs = map (fun m => (QRO.h m, m)) EUF.log){1}).
     + by proc; inline *; auto.
     + by sim />.
-    auto => />. admit. (* progress.  smt(assocP mapP).*)
+    auto => />.
+    move=> hL hLd kL kLd result_R log_R hres hnin hin.
+    have hv := assoc_get_mem (map (fun (m:msg) => (hL m, m)) log_R) (hL result_R.`1) hin.
+    rewrite mapP in hv. elim hv => x [hx hxeq].
+    have hxv : oget (assoc (map (fun (m:msg) => (hL m, m)) log_R) (hL result_R.`1)) = x.
+    + by smt().
+    rewrite hxv. smt().
   have /> := pr_col G1_col QRO &m _. split. qbound => //.
   proc. 
   inline G1_col(QRO).main G1(QRO).main EUF(Wrap(A, QRO), G1(QRO).FDH).main
@@ -1013,7 +1019,29 @@ proof.
       case: (r2i (fr m') < size rs1) => ?.
       + rewrite (nth_map witness witness (f pk{1}) (r2i (fr m'))); 1: by smt(r2i_range). 
          by rewrite (finv_f _ _ hk) //. 
-      rewrite (nth_map witness witness (f pk{1})); 1: by smt(r2i_range). admit. admit. (* by smt(finv_f).*)
+      rewrite (nth_map witness witness (f pk{1})); 1: by smt(r2i_range).
+      have hne : r2i (fr m') - size rs1 <> 0 by smt(). 
+      rewrite hne /= (finv_f _ _ hk) //.
+      move=> _ result_L result_R A_L log_L A_R log_R logs_R hif hh hnin hnin2 hidx.
+      have hy : nth witness (map (f pk{1}) rs1 ++ y :: map (f pk{1}) rs2) (r2i (fr result_R.`1)) = y. 
+      + by rewrite hidx nth_cat size_map /=. 
+      have hfy : y = f pk{1} result_R.`2 by rewrite -hh hy.
+      have [hex|hnex] : (exists (m' : msg), (m' \in log_R) /\ r2i (fr m') = size rs1) \/
+                        !(exists (m' : msg), (m' \in log_R) /\ r2i (fr m') = size rs1) by smt().
+      + move: hif; rewrite hex /=; move=> hif.
+        have [m' [hm' hm'idx]] := hex.
+        have hm'y : nth witness (map (f pk{1}) rs1 ++ y :: map (f pk{1}) rs2) (r2i (fr m')) = y.
+        + rewrite hm'idx nth_cat size_map /=; smt(nth0_head).
+        have hmem : nth witness (map (f pk{1}) rs1 ++ y :: map (f pk{1}) rs2) (r2i (fr result_R.`1)) \in unzip1 logs_R.
+        + rewrite hif hy mapP.
+          exists (nth witness (map (f pk{1}) rs1 ++ y :: map (f pk{1}) rs2) (r2i (fr m')), m').
+          split.
+          + rewrite mapP; exists m'; smt().
+          + smt().
+        smt().
+      move: hif; rewrite hnex /=; move=> hif.
+      elim hif => hres _.
+      rewrite hres /= hfy (finv_f _ _ hk) //.
    (* smt (finv_f f_finv nth_cat size_map mapP map_comp).*)
   transitivity * {2} { SR.rh <@ Sample.sample(_r); } => //; last by inline *;auto.
   transitivity {2} { SR.rh <@ S.sample2(G3.i, _r - G3.i - 1); } 
@@ -1085,7 +1113,11 @@ proof.
   have -> : eps ^ 2 / (6 * k)%r = eps / (3 * k)%r * (eps/2%r) by field => //; smt(). 
   apply ler_wpmul2l; 1: smt().
   apply (ler_trans (Pr[IND_SR(SRO, G2).main() @ &m : res] - (27*(q+2)^3)%r/_r%r)); last first.
-  +  have H0 := SRO_SR &m. apply ler_subl_addr. have -> : Pr[IND_SR(SR, G2).main() @ &m : res] + (27 * (q + 2) ^ 3)%r / _r%r = (27 * (q + 2) ^ 3)%r / _r%r + Pr[IND_SR(SR, G2).main() @ &m : res] by ring. apply ler_subl_addr. apply (StdOrder.RealOrder.ler_trans ( (27 * q ^ 3)%r / _r%r)) . smt(). have Hpow : q ^ 3 <= (q + 2) ^ 3. apply IntOrder.ler_pexp. trivial. smt( gt0_qs ge0_qhq). admit. (* smt().*) 
+  +  have H0 := SRO_SR &m. apply ler_subl_addr. have -> : Pr[IND_SR(SR, G2).main() @ &m : res] + (27 * (q + 2) ^ 3)%r / _r%r = (27 * (q + 2) ^ 3)%r / _r%r + Pr[IND_SR(SR, G2).main() @ &m : res] by ring. apply ler_subl_addr. apply (StdOrder.RealOrder.ler_trans ( (27 * q ^ 3)%r / _r%r)) . smt(). have Hpow : q ^ 3 <= (q + 2) ^ 3. apply IntOrder.ler_pexp. trivial. smt( gt0_qs ge0_qhq).
+    have hr0 : _r%r <> 0%r by smt().
+    have hdiv := divrK ((27 * (q + 2) ^ 3)%r) _r%r hr0.
+    rewrite ler_pdivr_mulr 1:/#.
+    smt().
   apply (ler_trans (eps - (27 * (q + 2) ^ 3)%r / _r%r - (27 * (q + 2) ^ 3)%r / _r%r));
     last first.
   + rewrite ler_add2r.

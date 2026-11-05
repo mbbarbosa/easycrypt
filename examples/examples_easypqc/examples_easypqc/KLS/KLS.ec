@@ -1175,7 +1175,7 @@ proc;rcondt {1} 3.
                      
 inline {2} 3;inline {2} 7; inline {2}  10; inline {1} 4;wp; conseq />.
 call(_:QRO.h{2} = fun x0 => if GBFO1.h{1} x0 then B.goodChal{1} x0 else B.badChal{1} x0).
-admit.               
+by proc;inline *; auto => />.               
 by proc;inline *;auto => />.
                      
 inline *; conseq (_: _ ==> 
@@ -1250,7 +1250,9 @@ declare qmodule A <: Adv_EFKOA_RO(* [ forge : `{N cbfoAF, #O.h : qbfoF} ]*) {-QR
                      
 declare op cbfoBF : int.
 declare axiom cF_ge0 : 0 <= cbfoBF.
-lemma reduction_bound __pk _lambda &m : 
+lemma sq_ge0_8 (x : real) : 0%r <= 8%r * x ^ 2 by smt(expr2).
+
+lemma reduction_bound __pk _lambda &m :
    _lambda = max_prob dC
                  (fun (w : W) (c : C) => has (verify __pk w c) FinZ.enum) FinW.enum =>
    Pr [ EF_KOA_RO_pk(IDS_Sig(PL, V), A, QRO).main_pk(__pk) @ &m : res] <=
@@ -1273,7 +1275,10 @@ case (0%r < _lambda < 1%r); last first.
     by smt().        
   + move => l1.      
     have  : 1%r <= 8%r * _lambda * (qbfoF + 1)%r ^ 2; last by smt( mu_bounded). 
-    have : 1%r <= _lambda. admit . (*by smt(max_prob_bounded FinW.enum_spec).*)
+    have : 1%r <= _lambda.
+    + have hne : FinW.enum <> [] by move: (FinW.enumP witness); smt(in_nil).
+      have hb := max_prob_bounded dC (fun (w : W) (c : C) => has (verify __pk w c) FinZ.enum) FinW.enum hne.
+      smt().
     rewrite StdOrder.RealOrder.Domain.expr2 /=.
     by smt(qF_ge0 cF_ge0). 
 move => lbound; move : (GFBO_bound (qbfoF+1) _ _ _lambda &m __pk (B(A)) lbound) => //. by smt(qF_ge0).
@@ -1356,13 +1361,16 @@ have H : perm_eq (filter (fun (pk : PK) => pk \in lossy_kg) FinPK.enum)
 + rewrite (eq_big_perm _ _ _ _ H).          
   have : 0%r <= big predT x (filter (predC (fun (pk : PK) => pk \in lossy_kg)) FinPK.enum); last by smt().
   rewrite /predC /= /x; apply sumr_ge0 => pk * /=. 
-  have H0 : 0%r <= 8%r * (qbfoF + 1)%r ^ 2 by admit. (* smt(StdOrder.RealOrder.Domain.expr2 qF_ge0). *)
+  have H0 : 0%r <= 8%r * (qbfoF + 1)%r ^ 2 by apply sq_ge0_8.
   have H1 : 0%r <= mu1 lossy_kg pk by smt(mu_bounded).
-  by smt(max_prob_bounded FinW.enum_spec ).
+  have H2 : 0%r <= max_prob dC (fun (w : W) (c : C) => has (verify pk w c) FinZ.enum) FinW.enum.
+  + have hne : FinW.enum <> [] by move: (FinW.enumP witness); smt(in_nil).
+    have hb := max_prob_bounded dC (fun (w : W) (c : C) => has (verify pk w c) FinZ.enum) FinW.enum hne.
+    smt().
+  by apply (mulr_ge0 _ _ H0); apply (mulr_ge0 _ _ H1 H2).
                      
 apply uniq_perm_eq;1: by apply filter_uniq; apply FinPK.enum_uniq.
 + apply   uniq_to_seq;apply finiteP; exists (filter (fun pk => pk \in lossy_kg) FinPK.enum).
-  by move => pk Hpk; rewrite mem_filter /= Hpk /= FinPK.enumP.
                      
 move => pk. rewrite mem_filter /= FinPK.enumP /= mem_to_seq //=.
 apply finiteP; exists (filter (fun pk => pk \in lossy_kg) FinPK.enum).

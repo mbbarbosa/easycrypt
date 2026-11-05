@@ -78,6 +78,7 @@ module A_O(A : A_t, O : Gi_t) = {
    }
 }.
 
+(*
 module Count(O : Gi_t) : Gi_t = {
    var ch : int
    proc init() = {
@@ -89,12 +90,11 @@ module Count(O : Gi_t) : Gi_t = {
 
    qproc o(x : X) = {
       var r;
-      ch <- ch + 1;
       r <@ O.o(x);
       return r;
    }
 }.
-
+*)
 theory TwoSided.
 
 (* 
@@ -114,17 +114,23 @@ qmodule type B_t(O : GH_t, A : A_t) = {
    proc find(z : Z) : X
 }.
 
+qfunctor Find : A_t -> B_t.
+
+axiom qbound1 q (A <: A_t) (O <: GH_t) (O0 <: G_t) : qbound A(O0).run [O0.o : q] => qbound Find(A)(O).find [O.oG : q].
+
+axiom loss_Find (O <: GH_t) (A <: A_t) :  islossless O.oG => islossless O.oH => (forall (O0 <: G_t), islossless O0.o => islossless A(O0).run) => islossless Find(A)(O).find.
+
 module GH(I : Init) : GHi_t = {
     include G(I) [init]
     proc oG = G(I).o
     proc oH = H(I).o
 }.
 
-module B_O(O : GHi_t, B : B_t, A : A_t) = {
+module B_O(O : GHi_t, A : A_t) = {
    proc main() : bool = {
       var x, z, ev;
       (z, ev) <@ O.init();
-      x <@ B(O,A).find(z);
+      x <@ Find(A)(O).find(z);
       return G.inS x;
    }
 }.
@@ -160,14 +166,14 @@ axiom ow2h_2sided (I <: Init)
               let (g,rep,inS,z,aux) = res in inS x => x = xstar ] >= (1%r - epsilon) =>
    (forall (O <: G_t), 
             islossless O.o => islossless A(O).run) =>
-   exists (B <: B_t {+A}),
+   (* exists (B <: B_t {+A}),
        (forall (O <: GH_t) (A0 <: A_t), 
             islossless O.oG => islossless O.oH => 
             (forall (O0 <: G_t), islossless O0.o => islossless A0(O0).run) =>
-            islossless B(O, A0).find) /\
+            islossless B(O, A0).find) /\*)
       `| Pr[ A_O(A,G(I)).main() @ &m : res ] - 
          Pr[ A_O(A,H(I)).main() @ &m : res ] | 
-           <= 2%r * sqrt (Pr[ B_O(GH(I),B,A).main() @ &m : res ] + epsilon).
+           <= 2%r * sqrt (Pr[ B_O(GH(I), A).main() @ &m : res ] + epsilon).
 
 end TwoSided.
 
@@ -177,12 +183,21 @@ qmodule type B_t(O : G_t, A : A_t) = {
    proc find(z : Z) : X
 }.
 
-module B_O(O : Gi_t, B : B_t, A : A_t) = {
+qfunctor Find : A_t -> B_t.
+
+axiom qbound1 q (A <: A_t) (O <: Gi_t) : qbound A(O).run [O.o : q] => qbound Find(A)(O).find [O.o : q].
+
+axiom Loss_Find (O <: G_t) (A0 <: A_t) :  islossless O.o => 
+         (forall (O0 <: G_t), islossless O0.o => islossless A0(O0).run) =>
+         islossless Find(A0)(O).find.
+
+
+module B_O(O : Gi_t, A : A_t) = {
    var x : X
    proc main() : bool = {
       var z, ev;
       (z,ev) <@ O.init();
-      x <@ B(O,A).find(z);
+      x <@ Find(A)(O).find(z);
       return G.inS x;
    }
 }.
@@ -207,14 +222,15 @@ module B_O(O : Gi_t, B : B_t, A : A_t) = {
 axiom ow2hsc1h (I <: Init) 
            (A <: A_t {-I, -G, -H}) &m d:
        (forall (O <: G_t), islossless O.o => islossless A(O).run) =>
-       (forall (O <: Gi_t), hoare [A_O(A,Count(O)).main : true ==> Count.ch <= d]) =>
+       (forall (O <: Gi_t),(* hoare [A_O(A,Count(O)).main : true ==> Count.ch <= d])*)
+       qbound A(O).run [O.o : d]) =>
        exists (B <: B_t {+A}),
        (forall (O <: G_t) (A0 <: A_t), islossless O.o => 
          (forall (O0 <: G_t), islossless O0.o => islossless A0(O0).run) =>
          islossless B(O, A0).find) /\
       `| Pr[ A_O(A,G(I)).main() @ &m : res ] - 
          Pr[ A_O(A,H(I)).main() @ &m : res ] | 
-           <= 4%r * d%r * sqrt Pr[ B_O(H(I),B,A).main() @ &m : res ].
+           <= 4%r * d%r * sqrt Pr[ B_O(H(I),A).main() @ &m : res ].
 
 end SemiClassical.
 
@@ -281,7 +297,6 @@ module Count(O : Gi_t) : Gi_t = {
 
    qproc o(x : X) = {
       var r;
-      ch <- ch + 1;
       r <@ O.o(x);
       return r;
    }
@@ -298,12 +313,20 @@ qmodule type B_t(O : G_t, A : A_t) = {
    proc find(z : Z) : X
 }.
 
-module B_O(O : Gi_t, B : B_t, A : A_t) = {
+qfunctor Find : A_t -> B_t.
+
+axiom qbound1 q (A <: A_t) (O <: Gi_t) : qbound A(O).run [O.o : q] => qbound Find(A)(O).find [O.o : q].
+
+axiom Loss_Find (O <: G_t) (A0 <: A_t) :  islossless O.o => 
+         (forall (O0 <: G_t), islossless O0.o => islossless A0(O0).run) =>
+         islossless Find(A0)(O).find.
+
+module B_O(O : Gi_t, A : A_t) = {
    var x : X
    proc main() : bool = {
       var z, ev;
       (z,ev) <@ O.init();
-      x <@ B(O,A).find(z);
+      x <@ Find(A)(O).find(z);
       return G.inS x;
    }
 }.
@@ -360,17 +383,18 @@ module B_O(O : Gi_t, B : B_t, A : A_t) = {
     And from here we get the following theorem.
    *)
 
-axiom ow2hsqrt (I <: Init) (A <: A_t {-I, -G, -H}) d &m:
+axiom ow2hsqrt (I <: Init) (A <: A_t {-I, -G, -H}) (dc:int) (dq:int) &m:
+       let d = dc + dq in 
        (forall (O <: G_t), islossless O.o => islossless O.oC => islossless A(O).run) => 
-       (forall (O <: Gi_t), hoare [  A_O(A,Count(O)).main : true ==> Count.ch <= d]) =>
-       exists (B <: B_t {+A}),
+       (forall (O <: Gi_t), hoare [  A_O(A,Count(O)).main : true ==> Count.ch <= dc] /\ qbound A(O).run [O.o : dq])  =>
+      (* exists (B <: B_t {+A}),
        (forall (O <: G_t) (A0 <: A_t), islossless O.o => islossless O.oC => 
          (forall (O0 <: G_t), islossless O0.o => islossless O0.oC => islossless A0(O0).run) =>
-            islossless B(O, A0).find) /\
+            islossless B(O, A0).find) /\*)
         sqrt(Pr[ A_O(A,G(I)).main() @ &m : res ]) <= 
          sqrt(Pr[ A_O(A,H(I)).main() @ &m : res /\ 
                    (forall x, G.inS x => ! x \in G.xs) ]) + 
-    2%r * (d%r + 1%r) * sqrt  Pr[ B_O(H(I),B,A).main() @ &m : res ].
+    2%r * (d%r + 1%r) * sqrt  Pr[ B_O(H(I),A).main() @ &m : res ].
 
 end SemiClassicalSQRT.
 

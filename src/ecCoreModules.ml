@@ -480,6 +480,7 @@ and module_body =
   | ME_Structure   of module_structure       (* Concrete modules. *)
   | ME_Decl        of mty_mr                 (* Abstract modules. *)
   | ME_QDecl       of mty_mr            
+  | ME_QFunctor    of mty_mr
 
 and module_structure = {
   ms_body      : module_item list;
@@ -536,6 +537,7 @@ let get_uninit_read_of_module (p : path) (me : module_expr) =
     | ME_Alias     _  -> acc
     | ME_Decl      _  -> acc
     | ME_QDecl     _  -> acc
+    | ME_QFunctor  _  -> acc
     | ME_Structure mb -> doit_mb acc (mp, mb)
 
   and doit_mb acc (mp, mb) =

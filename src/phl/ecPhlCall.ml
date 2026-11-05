@@ -377,17 +377,23 @@ let mk_inv_spec (_pf : proofenv) env inv fl fr =
   let ml, mr = inv.ml, inv.mr in
   match NormMp.is_abstract_fun fl env with
   | true ->
-    let (topl, _, _, sigl),
-      (topr, _, _  , sigr) = EcLowPhlGoal.abstract_info2 env fl fr in
-    let eqglob = ts_inv_eqglob topl ml topr mr in
-    let lpre = [eqglob;inv] in
+    let (_, _, _, sigl), (_, _, _, sigr) =
+      EcLowPhlGoal.abstract_info2 env fl fr in
+    (* One equality per module whose state the two functions share: the
+       abstract module itself, or the modules a qfunctor acts upon. *)
+    let stl = EcPV.get_abs_functor (EcEnv.NormMp.norm_xfun env fl) in
+    let str = EcPV.get_abs_functor (EcEnv.NormMp.norm_xfun env fr) in
+    if List.length stl <> List.length str then
+      EcCoreGoal.tacuerror "call: the two functions do not have the same state";
+    let eqglobs = List.map2 (fun topl topr -> ts_inv_eqglob topl ml topr mr) stl str in
+    let lpre = eqglobs @ [inv] in
     let eq_params =
       ts_inv_eqparams
         sigl.fs_arg sigl.fs_anames ml
         sigr.fs_arg sigr.fs_anames mr in
     let eq_res = ts_inv_eqres sigl.fs_ret ml sigr.fs_ret mr in
     let pre    = map_ts_inv f_ands (eq_params::lpre) in
-    let post   = map_ts_inv f_ands [eq_res; eqglob; inv] in
+    let post   = map_ts_inv f_ands (eq_res :: (eqglobs @ [inv])) in
       f_equivF pre fl fr post
 
   | false ->

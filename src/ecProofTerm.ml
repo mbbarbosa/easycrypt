@@ -436,7 +436,7 @@ let rec pmsymbol_of_pform fp : pmsymbol option =
     | true  -> None
     | false ->
         let args = List.map (fun a -> oget a) args in
-          Some (mod_ @ [mk_loc loc x, Some args])
+          Some (mod_ @ [mk_loc loc x, Some [args]])
   end
 
   | PFtuple [fp] -> pmsymbol_of_pform fp

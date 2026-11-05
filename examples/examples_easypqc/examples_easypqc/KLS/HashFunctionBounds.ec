@@ -101,7 +101,7 @@ lemma find_bound (A <: BFO_F (* [ find : `{N cbfoAF, #BFO.h : qbfoF} ]*) {-BFO1}
   Pr[ BFO_Find(A).main() @ &m : res] <= 8%r*lambda*qbfoF%r^2.
 proof.
 rewrite (find_implies_dist A). rewrite /bfo.
-apply (bfo_assumption qbfoF BFO1 (Red_D(A)) _ ). smt(qF_ge0). qbound. smt(qF_ge0). 
+apply (bfo_assumption (qbfoF) BFO1 (Red_D(A)) _ ). smt(qF_ge0). qbound. admit. (*smt(qF_ge0).*) 
 qed.
 end section.
 

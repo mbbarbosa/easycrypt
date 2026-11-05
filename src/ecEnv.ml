@@ -1990,7 +1990,7 @@ module Mod = struct
     vars_mb (EcPath.mqname mp me.me_name) xs me.me_body
 
   and vars_mb mp xs = function
-    | ME_Alias _ | ME_Decl _ | ME_QDecl _ -> xs
+    | ME_Alias _ | ME_Decl _ | ME_QDecl _ | ME_QFunctor _ -> xs
     | ME_Structure ms ->
       List.fold_left (vars_item mp) xs ms.ms_body
 
@@ -2347,11 +2347,10 @@ module NormMp = struct
           List.fold_left fun_use us f_uses.us_calls
 
         | FBabs oi ->
-            let id =
+            let us =
               match f.x_top.m_top with
-              | `Local id -> id
-              | _ -> assert false in
-            let us = add_glob_except rm id us in
+              | `Local id -> add_glob_except rm id us
+              | _ -> us in
             List.fold_left fun_use us (OI.allowed oi)
 
         | FBalias _ -> assert false in
@@ -2379,6 +2378,8 @@ module NormMp = struct
     | ME_Decl _ | ME_QDecl _ ->
       let id = match mp.m_top with `Local id -> id | _ -> assert false in
       let us = add_glob_except rm id us in
+      List.fold_left (item_use env rm fdone mp) us comps
+    | ME_QFunctor _ ->
       List.fold_left (item_use env rm fdone mp) us comps
     | ME_Structure ms ->
       List.fold_left (item_use env rm fdone mp) us ms.ms_body
@@ -2425,7 +2426,8 @@ module NormMp = struct
     with Not_found ->
       let res =
         match (fst (Mod.by_mpath mp env)).me_body with
-        | EcModules.ME_Decl (_, mr) -> restr_use env mr
+        | EcModules.ME_Decl (_, mr) | EcModules.ME_QDecl (_, mr)
+        | EcModules.ME_QFunctor (_, mr) -> restr_use env mr
         | _ -> assert false in
       let en = !(env.env_norm) in
       env.env_norm := { en with

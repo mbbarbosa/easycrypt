@@ -1789,6 +1789,17 @@ module Mod = struct
     { scope with
         sc_env = EcSection.add_decl_qmod name tysig scope.sc_env }
 
+  let add_qfunctor (scope : scope) (lc : locality) (m : pqfunctor) =
+    if lc = `Declare then
+      hierror "cannot use [declare] for qfunctors";
+    let modty_out = m.qf_mtout in
+    let tysig, _ = TT.transmodtype (env scope) modty_out in
+    if tysig.mt_quantum <> `Quantum then
+      hierror "qfunctor has to be of quantum type";
+    let me = TT.transqfunctor (env scope) m in
+    (* FIXME: qfunctor registration in the environment is not done yet *)
+    bind scope {tme_expr = me; tme_loca = lc}
+
   let add ?(src : string option) (scope : scope) (m : pmodule_def_or_decl) =
     match m with
     | { ptm_locality = lc; ptm_def = `Concrete def } ->
@@ -1804,6 +1815,9 @@ module Mod = struct
       if lc <> `Declare then
         hierror "use declare for abstract module";
       qdeclare scope decl
+     | { ptm_locality = lc; ptm_def = `QFunctor func} ->
+
+      add_qfunctor scope lc func
 
   let import (scope : scope) (m : pmsymbol located) : scope =
     let m, _ = EcTyping.trans_msymbol (env scope) m in

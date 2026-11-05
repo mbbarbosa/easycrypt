@@ -461,11 +461,23 @@ module PV = struct
 end
 
 (* -------------------------------------------------------------------- *)
+(* The abstract modules whose globals an abstract function may read or
+   write. A qfunctor [Q(A)(...)] has no state of its own: its procedures
+   act on the state of its first argument [A]. That argument may be a
+   concrete wrapper such as [Awrap(A)] with no state of its own, in which
+   case the state is that of the abstract modules it is built from. *)
+let rec abs_state_mods (mp : EcPath.mpath) : EcPath.mpath list =
+  match mp.EcPath.m_top, mp.EcPath.m_args with
+  | `Local _, _ -> [EcPath.mpath (mp.EcPath.m_top) []]
+  | `Concrete _, [] -> [mp]
+  | `Concrete _, args -> List.flatten (List.map abs_state_mods args)
+
 let get_abs_functor f =
   let f = f.EcPath.x_top in
-  match f.EcPath.m_top with
-  | `Local _ -> EcPath.mpath (f.EcPath.m_top) []
-  | _ -> assert false
+  match f.EcPath.m_top, f.EcPath.m_args with
+  | `Local _, _ -> [EcPath.mpath (f.EcPath.m_top) []]
+  | `Concrete _, a :: _ -> abs_state_mods a
+  | `Concrete _, [] -> assert false
 
 (* -------------------------------------------------------------------- *)
 type 'a pvaccess = env -> PV.t -> 'a -> PV.t
@@ -492,8 +504,9 @@ let rec f_write_r ?(except=Sx.empty) env w f =
       assert false
 
   | FBabs oi ->
-    let mp = get_abs_functor f in
-    List.fold_left folder (PV.add_glob env mp w) (OI.allowed oi)
+    let mps = get_abs_functor f in
+    let w = List.fold_left (fun w mp -> PV.add_glob env mp w) w mps in
+    List.fold_left folder w (OI.allowed oi)
 
   | FBdef fdef ->
       let add x w =
@@ -546,8 +559,9 @@ let rec f_read_r env r f =
       assert false
 
   | FBabs oi ->
-      let mp = get_abs_functor f in
-      List.fold_left (f_read_r env) (PV.add_glob env mp r) (OI.allowed oi)
+      let mps = get_abs_functor f in
+      let r = List.fold_left (fun r mp -> PV.add_glob env mp r) r mps in
+      List.fold_left (f_read_r env) r (OI.allowed oi)
 
   | FBdef fdef ->
       let add x r =
@@ -1087,9 +1101,9 @@ and eqobs_inF_refl env f' eqo =
 
   | FBabs oi ->
     let do1 eqo o = PV.union (eqobs_inF_refl env o eqo) eqo in
-    let top = EcPath.m_functor f.x_top in
     let rec aux eqo =
       let eqi = List.fold_left do1 eqo (OI.allowed oi) in
       if PV.subset eqi eqo then eqo
       else aux eqi in
-    aux (PV.add_glob env top eqo)
+    let eqo = List.fold_left (fun eqo mp -> PV.add_glob env mp eqo) eqo (get_abs_functor f) in
+    aux eqo

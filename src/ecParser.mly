@@ -505,6 +505,7 @@
 %token MODPATH
 %token MODULE
 %token QMODULE
+%token QFUNCTOR
 %token MOVE
 %token NE
 %token NOT
@@ -778,13 +779,17 @@ qoident:
   }
 
 (* -------------------------------------------------------------------- *)
+
+mod_args:
+| LPAREN args=plist1(loc(mod_qident), COMMA) RPAREN
+    { args }
+
 mod_ident1:
 | x=uident
     { (x, None) }
 
-| x=uident LPAREN args=plist1(loc(mod_qident), COMMA) RPAREN
-    { (x, Some args) }
-
+| x=uident groups=mod_args+
+    { (x, Some groups) }
 
 %inline mod_qident:
 | x=rlist1(mod_ident1, DOT)
@@ -797,6 +802,7 @@ mod_ident1:
 | _l=SELF DOT x=rlist1(mod_ident1, DOT)
     { (mk_loc (EcLocation.make $startpos(_l) $endpos(_l))
          EcCoreLib.i_self, None) :: x }
+
 
 %inline fident:
 | nm=mod_qident DOT x=lident { (nm, x) }
@@ -1558,18 +1564,13 @@ mod_def_or_decl:
     { { ptm_def      = `Abstract { ptm_name; ptm_modty; };
         ptm_locality = locality; } }
 
-qmod_def_or_decl:
 | locality=locality QMODULE ptm_name=uident LTCOLON ptm_modty=mod_type_with_restr
     { { ptm_def      = `QAbstract { ptm_name; ptm_modty;};
         ptm_locality = locality; } }
 
-
-(*)
-qmod_querybound:
-| f=qident EQ i=word { (f, i) }
-
-qmod_querybounds:
-| LBRACKET qbl=rlist0(qmod_querybound,COMMA) RBRACKET { qbl }*)
+| QFUNCTOR qf_name = uident COLON qf_mtin = mod_type RARROW qf_mtout = mod_type
+    { { ptm_def    = `QFunctor { qf_name; qf_mtin; qf_mtout;};
+        ptm_locality = `Global } }
 
 mod_header:
 | x=uident                  { Pmh_ident x }
@@ -1678,6 +1679,7 @@ signature_item:
             pfd_tyargs   = pd;
             pfd_tyresult = ty;
             pfd_uses     = { pmre_name = x; pmre_orcls = orcls; } } }
+
 (* -------------------------------------------------------------------- *)
 %inline locality:
 | (* empty *) { `Global }
@@ -3904,7 +3906,6 @@ global_action:
 | section_open     { GsctOpen     $1 }
 | section_close    { GsctClose    $1 }
 | mod_def_or_decl  { Gmodule      $1 }
-| qmod_def_or_decl { Gmodule      $1 }
 | sig_def          { Ginterface   $1 }
 | typedecl         { Gtype        $1 }
 | subtype          { Gsubtype     $1 }

@@ -40,18 +40,18 @@ proof. move=> dhash_fu; apply dfun_fu => ?; apply dhash_fu. qed.
 
 hint solve 0 random : dfhash_ll dfhash_uni dfhash_fu.
 
-qmodule type QRO_i = {
+module type QRO_i = {
   proc init () : unit
   qproc hq(_:from) : hash 
   proc hc(_:from) : hash 
 }.
 
 
-qmodule type QRO = {
+module type QRO = {
   include QRO_i [hq,hc]
 }.
 
-qmodule type QROq = {
+module type QROq = {
   include QRO [hq]
 }.
 
@@ -104,7 +104,7 @@ section.
 
 declare op qH : int. 
 declare qmodule A <: AdvCol_Aux {-QRO}.
-declare qmodule H <: QRO.
+declare module H <: QRO.
   (* Thm 3.9 in MZ Thesis: N is the card of hash type. *)
   (* This version allows auxilliary information and q
      to be set interdependently *)
@@ -120,7 +120,7 @@ section.
 
 declare op qH : int. 
 declare qmodule A <: AdvCol {-QRO} (* [ H.h : q ] *).
-declare qmodule H <: QRO.
+declare module H <: QRO.
   (* Thm 3.9 in MZ Thesis: N is the card of hash type. *)
   (* Thm 2.1 in qrom_axioms.pdf *)
   axiom pr_col  &m:
@@ -184,7 +184,7 @@ module SCD (A:AdvSCD) = {
 section.
 
 declare qmodule A <: AdvSCD{-SCD,-QRO}. 
-declare qmodule H <: QRO.
+declare module H <: QRO.
   (* Thm 4.1 in qrom_axioms.pdf *)
 axiom advantage (qQ:int) qC lambda &m:
   let q = qQ + qC in
@@ -273,7 +273,7 @@ module IND_SR (H:SR_i, A:AdvSR) = {
 section.
 
 declare qmodule A <: AdvSR{-SR,-QRO}.
-declare qmodule H <: QRO.
+declare module H <: QRO.
 axiom advantage (qC:int) qQ &m:
   let q = qC + qQ in
   0 < _r => 

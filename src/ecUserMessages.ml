@@ -193,6 +193,12 @@ end = struct
     | MAE_AccesSubModFunctor ->
         msg "cannot access a sub-module of a partially applied functor"
 
+    | MAE_NotAQFunctor ->
+        msg "only a qfunctor can be applied with several argument lists"
+
+    | MAE_TooManyArgGroups ->
+        msg "a qfunctor takes at most two argument lists"
+
   let pp_fxerror _env fmt error =
     let msg x = Format.fprintf fmt x in
 
@@ -458,6 +464,9 @@ end = struct
     | InvalidModSig (MTS_DupArgName (f, x)) ->
         msg "duplicated proc. arg. name in signature: `%s.%s'" f x
 
+    | InvalidModSig MTS_QFunctorInNotParam ->
+        msg "the input module type of a qfunctor must be the type of a parameter of its output module type"
+
     | InvalidModUpdate MUE_Functor ->
         msg "cannot update a functor"
 
@@ -561,6 +570,9 @@ end = struct
         msg "instruction not allowed in quantum procedure"
     | ClAbsModNoQprocCalls ->
         msg "a classical abstract module cannot call quantum procedures"
+    | QFunctorNotQuantum mt ->
+        msg "module type %a should be quantum" (EcPrinting.pp_modtype env) mt
+
 
 
 
