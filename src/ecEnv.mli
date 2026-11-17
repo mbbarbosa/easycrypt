@@ -81,6 +81,12 @@ module Memory : sig
 end
 
 (* -------------------------------------------------------------------- *)
+(* Instantiation of a module parameter [x : tp] by [a]: a qfunctor may
+   take its parameters in another order, see [module_arg_perm]. *)
+val module_arg_perm : env -> module_type -> mpath -> int list option
+val add_module_arg  : env -> EcSubst.subst -> EcIdent.t * module_type -> mpath -> EcSubst.subst
+
+(* -------------------------------------------------------------------- *)
 module Fun : sig
   type t = function_
 

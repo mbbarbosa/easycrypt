@@ -25,6 +25,7 @@ exception InconsistentSubst
 (* -------------------------------------------------------------------- *)
 type subst = {
   sb_module   : EcPath.mpath Mid.t;
+  sb_modperm  : int list Mid.t; (* arguments of a module parameter, reordered *)
   sb_path     : EcPath.path Mp.t;
   sb_tyvar    : ty Mid.t;
   sb_elocal   : expr Mid.t;
@@ -38,6 +39,7 @@ type subst = {
 (* -------------------------------------------------------------------- *)
 let empty : subst = {
   sb_module   = Mid.empty;
+  sb_modperm  = Mid.empty;
   sb_path     = Mp.empty;
   sb_tyvar    = Mid.empty;
   sb_elocal   = Mid.empty;
@@ -50,6 +52,7 @@ let empty : subst = {
 
 let is_empty s =
   Mid.is_empty s.sb_module
+  && Mid.is_empty s.sb_modperm
   && Mp.is_empty s.sb_path
   && Mid.is_empty s.sb_tyvar
   && Mid.is_empty s.sb_elocal
@@ -98,7 +101,13 @@ let subst_mpath (s : subst) (mp : EcPath.mpath) =
       | `Local id ->
          match Mid.find_opt id s.sb_module with
          | None -> EcPath.mpath_abs id args
-         | Some mp -> EcPath.m_apply mp args
+         | Some mp ->
+           let args =
+             match Mid.find_opt id s.sb_modperm with
+             | Some perm when List.length perm = List.length args ->
+               List.map (fun i -> List.nth args i) perm
+             | _ -> args in
+           EcPath.m_apply mp args
   in
 
   doit s mp
@@ -190,6 +199,9 @@ let add_module (s : subst) (x : EcIdent.t) (m : EcPath.mpath) =
     | Some _ -> raise (SubstNameClash (`Ident x))
   in
     { s with sb_module = Mid.change merger x s.sb_module }
+
+let add_module_perm (s : subst) (x : EcIdent.t) (perm : int list) =
+  { s with sb_modperm = Mid.add x perm s.sb_modperm }
 
 let add_elocal (s : subst) (x : EcIdent.t) (e : expr) =
   { s with sb_elocal = Mid.add x e s.sb_elocal }

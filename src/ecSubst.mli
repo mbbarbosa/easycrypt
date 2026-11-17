@@ -24,6 +24,9 @@ val is_empty : subst -> bool
 
 (* -------------------------------------------------------------------- *)
 val add_module   : subst -> EcIdent.t -> mpath -> subst
+(* [perm.(j)] is the index, among the parameters of the module parameter
+   being instantiated, of the argument that the instance takes at position [j] *)
+val add_module_perm : subst -> EcIdent.t -> int list -> subst
 val add_path     : subst -> src:path -> dst:path -> subst
 val add_tydef    : subst -> path -> (EcIdent.t list * ty) -> subst
 val add_opdef    : subst -> path -> (EcIdent.t list * expr) -> subst

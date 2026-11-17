@@ -26,3 +26,7 @@
 
 # Local lock marker in src workspace
 /src/lock
+
+# Emacs auto-save and lock files
+\#*#
+.#*

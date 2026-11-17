@@ -1601,6 +1601,21 @@ module Auto = struct
 end
 
 (* -------------------------------------------------------------------- *)
+(* Argument permutation for the instantiation of a module parameter
+   [x : tp] by [a]: a qfunctor lists its input parameter first, so
+   [Find(A)(O)] does not take its arguments in the order of a module type
+   [B_t(O, A)]. Set once [NormMp] is defined (see [module_arg_perm]). *)
+let module_arg_perm_r : (env -> module_type -> mpath -> int list option) ref =
+  ref (fun _ _ _ -> None)
+
+let add_module_arg (env : env) (s : EcSubst.subst)
+    ((x, tp) : EcIdent.t * module_type) (a : mpath) =
+  let s = EcSubst.add_module s x a in
+  match !module_arg_perm_r env tp a with
+  | None      -> s
+  | Some perm -> EcSubst.add_module_perm s x perm
+
+(* -------------------------------------------------------------------- *)
 module Fun = struct
   type t = EcModules.function_
 
@@ -1629,7 +1644,7 @@ module Fun = struct
            else
              let s =
                List.fold_left2
-                 (fun s (x, _) a -> EcSubst.add_module s x a)
+                 (fun s xtp a -> add_module_arg env s xtp a)
                  EcSubst.empty params args
              in
              EcSubst.subst_function s o
@@ -1862,7 +1877,7 @@ module Mod = struct
   type lkt = module_expr * locality option
   type spt = mpath * module_expr suspension * locality option
 
-  let unsuspend_r f istop (i, args) (spi, params) o =
+  let unsuspend_r env f istop (i, args) (spi, params) o =
     if List.length args > List.length params then
       assert false;
     if i <> spi then
@@ -1874,7 +1889,7 @@ module Mod = struct
 
     let s =
       List.fold_left2
-        (fun s (x, _) a -> EcSubst.add_module s x a)
+        (fun s xtp a -> add_module_arg env s xtp a)
         EcSubst.empty params args
     in
       f s o
@@ -1884,7 +1899,7 @@ module Mod = struct
     remaining
 
 
-  let unsuspend istop (i, args) (spi, params) me =
+  let unsuspend env istop (i, args) (spi, params) me =
     let me =
       match args with
       | [] -> me
@@ -1898,7 +1913,7 @@ module Mod = struct
 
         { me with me_params; me_oinfos; }
     in
-      unsuspend_r EcSubst.subst_module istop (i, args) (spi, params) me
+      unsuspend_r env EcSubst.subst_module istop (i, args) (spi, params) me
 
   let by_ipath_r (spsc : bool) (p : ipath) (env : env) =
     let obj = MC.by_path (fun mc -> mc.mc_modules) p env in
@@ -1929,7 +1944,7 @@ module Mod = struct
                 assert ((params = []) || spi = 0);
                 ((if args = [] then [] else o.me_params), true)
           in
-            (unsuspend istop (i, args) (spi, params) o, lc)
+            (unsuspend env istop (i, args) (spi, params) o, lc)
 
   let by_mpath_opt (p : EcPath.mpath) (env : env) =
     try_lf (fun () -> by_mpath p env)
@@ -2172,7 +2187,7 @@ module NormMp = struct
     | Some ((spi, params), ({ me_body = ME_Alias (arity,alias) } as m, _)) ->
       assert (m.me_params = [] && arity = 0);
       let p =
-        Mod.unsuspend_r EcSubst.subst_mpath
+        Mod.unsuspend_r env EcSubst.subst_mpath
           true (i, args) (spi, params) alias
       in
         norm_mpath_for_typing env p
@@ -2210,7 +2225,7 @@ module NormMp = struct
           let params = List.take arity me.me_params in
           let s =
             List.fold_left2
-              (fun s (x, _) a -> EcSubst.add_module s x a)
+              (fun s xtp a -> add_module_arg env s xtp a)
               EcSubst.empty params args in
           let mp = EcSubst.subst_mpath s mp in
           let args' = mp.EcPath.m_args in
@@ -2236,7 +2251,7 @@ module NormMp = struct
           | Some ((spi, params), ({ me_body = ME_Alias (_,alias) } as m, _)) ->
             assert (m.me_params = []);
             let p =
-              Mod.unsuspend_r EcSubst.subst_mpath
+              Mod.unsuspend_r env EcSubst.subst_mpath
                 false (i, args) (spi, params) alias
             in
             norm_mpath env p
@@ -2528,6 +2543,36 @@ module NormMp = struct
       equal_restr env mr1 mr2
     with ModTypeNotEquiv -> false
 end
+
+(* -------------------------------------------------------------------- *)
+(* [perm.(j)] is the index, among the parameters of [tp], of the parameter
+   that [a] takes at position [j]. Parameters are matched by module type,
+   keeping the position when it agrees. [None] if no reordering is needed
+   or if the match is ambiguous. *)
+let module_arg_perm (env : env) (tp : module_type) (a : mpath) : int list option =
+  let formal = (ModTy.sig_of_mt env tp).mis_params in
+  let actual = (NormMp.sig_of_mp env a).mis_params in
+  let n = List.length formal in
+  let rec range i = if i >= n then [] else i :: range (i + 1) in
+  let same (_, mt1) (_, mt2) = EcPath.p_equal mt1.mt_name mt2.mt_name in
+  let fa = Array.of_list formal and aa = Array.of_list actual in
+  let used = Array.make n false in
+  let pick i = used.(i) <- true; i in
+  try
+    if List.length actual <> n then raise Exit;
+    let sigma =
+      List.map (fun j ->
+          if (not used.(j)) && same fa.(j) aa.(j) then pick j
+          else
+            match List.filter (fun i -> not used.(i) && same fa.(i) aa.(j)) (range 0) with
+            | [i] -> pick i
+            | _   -> raise Exit)
+        (range 0)
+    in
+    if sigma = range 0 then None else Some sigma
+  with Exit -> None
+
+let () = module_arg_perm_r := module_arg_perm
 
 (* -------------------------------------------------------------------- *)
 module Ty = struct

@@ -393,7 +393,16 @@ apply BRM.eq_big_perm.
 search (_ => perm_eq _ _).
 apply uniq_perm_eq. 
 + rewrite -pmap_some;apply pmap_inj_in_uniq. 
-  + by move => cc1 cc2 mc; rewrite !mem_filter /predC /= => Hcc1 Hcc2 /= /#.
+  + move => cc1 cc2 mc; rewrite !mem_filter /predC /=.
+    move => [Hc1 _] [Hc2 _] h1 h2.
+    have K : forall (cc : cph * cph), !piq cc => cc = ff' (ff cc).
+    - move=> cc hcc.
+      have [m hm] : exists m, enc pk m = cc.`1 by smt().
+      have e : enc pk (f' cc.`1) = cc.`1 by rewrite -hm Hf.
+      by smt().
+    have e1 := K cc1 Hc1.
+    have e2 := K cc2 Hc2.
+    smt().
   by apply filter_uniq; rewrite FinT.enum_uniq /=.
 + by apply H.FinT.enum_uniq.
 move => mc; rewrite H.FinT.enumP /=. 
@@ -434,7 +443,7 @@ module RealIdeal1(OH : Hi_t, OF : Fi_t, OCCA : CCAOi_t, A : CCAAdv_t) = {
 
 section.
 
-declare module A <: CCAAdv_t {-CCAO, -RO_H1, -RO_F}.
+declare qmodule A <: CCAAdv_t {-CCAO, -RO_H1, -RO_F}.
 
 lemma hop1_notbad :
  (forall (CCAO0 <: CCAO_t) (OH <: H_t),
@@ -518,7 +527,7 @@ module (CCAO2 : CCAOi_t) (OH : Hi_t, OF : F_t) = {
        CCAO._log <- c :: CCAO._log;
        mo <- dec CCAO._kp.`2.`2 c;
        if (mo = None \/ enc CCAO._kp.`1 (oget mo) <> c) {
-          k <@ OF.o{c};
+          k <@ OF.o(c);
        }
        else {
           k <@ OH.o2((c,c));
@@ -565,9 +574,9 @@ module (CCAO3 : CCAOi_t) (OH : Hi_t, OF : F_t) = {
 
 section.
 
-declare module A <: CCAAdv_t {-CCAO3, -RO_H1, -RO_F}.
+declare qmodule A <: CCAAdv_t {-CCAO3, -RO_H1, -RO_F}.
 
-module Bridge = {
+module Bridge3 = {
    var hc0 : cph * cph -> key
    var f : cph -> key
    var hc : cph * cph -> key
@@ -591,23 +600,131 @@ module Bridge = {
    }
 }.
 
-equiv bridge pk sk : Bridge.bL ~ Bridge.bR : arg{1} = (pk,sk) ==> ={Bridge.hc}.
+(* Restriction of a uniform function on pairs to the diagonal is uniform *)
+lemma big_diag (phi : cph -> real) :
+  BRM.big predT (fun (x : cph * cph) => if x.`1 = x.`2 then phi x.`1 else 1%r) H1.FinT.enum
+  = BRM.big predT phi F.FinT.enum.
+proof.
+rewrite -BRM.big_mkcond -BRM.big_filter.
+rewrite (BRM.eq_big_perm predT (fun (x : cph * cph) => phi x.`1)
+           (filter (fun (x : cph * cph) => x.`1 = x.`2) H1.FinT.enum)
+           (map (fun (c : cph) => (c, c)) F.FinT.enum)).
++ apply uniq_perm_eq.
+  - by apply filter_uniq; apply H1.FinT.enum_uniq.
+  - apply map_inj_in_uniq.
+    * by move=> c1 c2 _ _ /= h; move: h => /= [h _].
+    * by apply F.FinT.enum_uniq.
+  - move=> x; rewrite mem_filter H1.FinT.enumP /=; split.
+    * move=> hx; apply/mapP; exists x.`1; split.
+      + by apply F.FinT.enumP.
+      + by smt().
+    * by move=> /mapP [c [_ hc]]; rewrite hc /=.
+rewrite BRM.big_mapT; apply BRM.eq_bigr => c _ /=; done.
+qed.
+
+(* The diagonal restriction of the pair-indexed random function is the
+   ciphertext-indexed one *)
+lemma diag_dfun (f0 : cph -> key) :
+  mu dhc (fun (u : cph * cph -> key) => forall (c : cph), u (c, c) = f0 c) = mu1 fd f0.
+proof.
+have E : mu dhc (fun (u : cph * cph -> key) => forall (c : cph), u (c, c) = f0 c)
+       = mu dhc (fun (u : cph * cph -> key) => forall (x : cph * cph), x.`1 = x.`2 => u x = f0 x.`1).
++ apply mu_eq => u /=; apply eq_iff; split => h.
+  - move=> x hx.
+    have hxe : x = (x.`1, x.`1) by smt().
+    rewrite hxe /=; exact (h x.`1).
+  - by move=> c; apply (h (c, c)).
+rewrite E /dhc /fd.
+have R := H1.dfunE (fun _ => kd) (fun (x : cph * cph) (y : key) => x.`1 = x.`2 => y = f0 x.`1).
+rewrite /= in R.
+rewrite R F.dfun1E /=.
+have P : forall (x : cph * cph),
+  mu kd (fun (y : key) => x.`1 = x.`2 => y = f0 x.`1)
+  = (if x.`1 = x.`2 then mu1 kd (f0 x.`1) else 1%r).
++ move=> x; case (x.`1 = x.`2) => h /=.
+  - by apply mu_eq => y /=; smt().
+  - rewrite (mu_eq kd _ predT _).
+    * by move=> y /=; smt().
+    * exact kd_ll.
+rewrite (BRM.eq_bigr predT
+           (fun (x : cph * cph) => mu kd (fun (y : key) => x.`1 = x.`2 => y = f0 x.`1))
+           (fun (x : cph * cph) => if x.`1 = x.`2 then mu1 kd (f0 x.`1) else 1%r)
+           H1.FinT.enum).
++ by move=> x _; apply P.
+exact (big_diag (fun (c : cph) => mu1 kd (f0 c))).
+qed.
+
+(* The ciphertext-diagonal selector used by the bridge *)
+op brX (pk : pkey) (sk : skey) (x : cph * cph) : bool =
+  x.`1 = x.`2 /\ (dec sk x.`1 = None \/ enc pk (oget (dec sk x.`1)) <> x.`1) /\
+  !(exists (m0 : msg), enc pk m0 = x.`1 /\ dec sk x.`1 <> Some m0).
+
+lemma fd_diag : fd = dmap dhc (fun (u : cph * cph -> key) (c : cph) => u (c, c)).
+proof.
+apply eq_distr => f0.
+rewrite dmap1E /=.
+rewrite -(diag_dfun f0).
+apply mu_eq => u; rewrite /(\o) /pred1 /=.
+apply eq_iff; split => h.
+- apply fun_ext => c; by apply h.
+- move=> c; rewrite -h /=; done.
+qed.
+
+lemma bridge3_dist (pk : pkey) (sk : skey) :
+  dlet fd (fun (f : cph -> key) => dmap dhc (fun (hc0 : cph * cph -> key) (cc : cph * cph) =>
+     if cc.`1 <> cc.`2 then hc0 cc
+     else if dec sk cc.`1 = None \/ enc pk (oget (dec sk cc.`1)) <> cc.`1 then
+            if exists (m0 : msg), enc pk m0 = cc.`1 /\ dec sk cc.`1 <> Some m0 then hc0 cc
+            else f cc.`1
+          else hc0 cc))
+  = dmap dhc (fun (hc : cph * cph -> key) => hc).
+proof.
+rewrite fd_diag dlet_dmap dmap_id /=.
+have Hin : forall (u : cph * cph -> key),
+  dmap dhc (fun (hc0 : cph * cph -> key) (cc : cph * cph) =>
+     if cc.`1 <> cc.`2 then hc0 cc
+     else if dec sk cc.`1 = None \/ enc pk (oget (dec sk cc.`1)) <> cc.`1 then
+            if exists (m0 : msg), enc pk m0 = cc.`1 /\ dec sk cc.`1 <> Some m0 then hc0 cc
+            else u (cc.`1, cc.`1)
+          else hc0 cc)
+  = dmap dhc (fun (hc0 : cph * cph -> key) (cc : cph * cph) =>
+       if brX pk sk cc then u cc else hc0 cc).
++ move=> u; apply eq_dmap => hc0; apply fun_ext => cc.
+  rewrite /brX /=.
+  by smt().
+have Hp : dlet dhc (fun (u : cph * cph -> key) => dmap dhc (fun (hc0 : cph * cph -> key) (cc : cph * cph) =>
+       if brX pk sk cc then u cc else hc0 cc))
+  = dmap (dhc `*` dhc) (fun (p : (cph * cph -> key) * (cph * cph -> key)) (cc : cph * cph) =>
+       if brX pk sk cc then p.`1 cc else p.`2 cc).
++ rewrite dprod_dlet dmap_dlet /dmap.
+  apply eq_dlet => //.
+  move=> u.
+  rewrite dlet_dlet.
+  apply eq_dlet => //.
+  move=> hc0.
+  by rewrite dlet_unit /=.
+have Hfin : dlet dhc (fun (u : cph * cph -> key) => dmap dhc (fun (hc0 : cph * cph -> key) (cc : cph * cph) =>
+       if brX pk sk cc then u cc else hc0 cc)) = dhc.
++ rewrite Hp /dhc.
+  rewrite (H1.dfun_condE (brX pk sk) (fun _ => kd) (fun _ => kd)).
+  + by move=> x; exact kd_ll.
+  + by move=> x; exact kd_ll.
+  congr; apply fun_ext => x; by case (brX pk sk x).
+apply (eq_trans _ _ _ _ Hfin).
+apply eq_dlet.
++ done.
+exact Hin.
+qed.
+
+
+equiv bridge3 pk sk : Bridge3.bL ~ Bridge3.bR : arg{1} = (pk,sk) ==> ={Bridge3.hc}.
 proof.
 proc.
 rnd : *0 *0; auto => />.
-have -> : dmap dhc (fun (hc : cph * cph -> key) => hc)  = 
-  (dlet fd
-        (fun (f : cph -> key) =>
-           dmap dhc
-             (fun (hc0 : cph * cph -> key) (cc : cph * cph) =>
-                if cc.`1 <> cc.`2 then hc0 cc
-                else
-                  if dec sk cc.`1 = None \/ enc pk (oget (dec sk cc.`1)) <> cc.`1 then
-                    if exists (m0 : msg), enc pk m0 = cc.`1 /\ dec sk cc.`1 <> Some m0 then hc0 cc else f cc.`1
-                  else hc0 cc))); last by done.
-rewrite /dhc  /fd dmap_id /=.
-search dlet dfun.
-admitted.
+split.
++ move=> hcR _; by rewrite bridge3_dist.
+move=> _ hcL hL; move: hL; by rewrite bridge3_dist.
+qed.
 
 lemma hop3_notbad :
  (forall (CCAO0 <: CCAO_t) (OH <: H_t),
@@ -666,23 +783,23 @@ conseq (_: _ ==>
          if exists (m0 : msg), enc CCAO._kp{2}.`1 m0 = cc.`1 /\ dec CCAO._kp{2}.`2.`2 cc.`1 <> Some m0 then
            RO_H1.hc{1} cc
          else RO_F.f{1} cc.`1
-       else RO_H1.hc{1} cc); 1: smt().
-  transitivity {1} { Bridge.bL(CCAO._kp.`1,CCAO._kp.`2.`2); } 
-     (={CCAO._kp} ==> ={CCAO._kp} /\ RO_H1.hc{1} = Bridge.hc0{2} /\ RO_F.f{1} = Bridge.f{2} /\
-       Bridge.hc{2} = fun (cc : cph * cph) =>
-    if cc.`1 <> cc.`2 then Bridge.hc0{2} cc
+       else RO_H1.hc{1} cc); 1: by progress; smt().
+  transitivity {1} { Bridge3.bL(CCAO._kp.`1,CCAO._kp.`2.`2); } 
+     (={CCAO._kp} ==> ={CCAO._kp} /\ RO_H1.hc{1} = Bridge3.hc0{2} /\ RO_F.f{1} = Bridge3.f{2} /\
+       Bridge3.hc{2} = fun (cc : cph * cph) =>
+    if cc.`1 <> cc.`2 then Bridge3.hc0{2} cc
     else
       if dec CCAO._kp{1}.`2.`2 cc.`1 = None \/ enc CCAO._kp{1}.`1 (oget (dec CCAO._kp{1}.`2.`2 cc.`1)) <> cc.`1 then
         if exists (m0 : msg), enc CCAO._kp{1}.`1 m0 = cc.`1 /\ dec CCAO._kp{1}.`2.`2 cc.`1 <> Some m0 then
-          Bridge.hc0{2} cc
-        else Bridge.f{2} cc.`1
-      else Bridge.hc0{2} cc)
-     ( ={CCAO._kp} ==> ={CCAO._kp} /\ RO_H1.hc{2} = Bridge.hc{1}); 1,2: smt(). 
+          Bridge3.hc0{2} cc
+        else Bridge3.f{2} cc.`1
+      else Bridge3.hc0{2} cc)
+     ( ={CCAO._kp} ==> ={CCAO._kp} /\ RO_H1.hc{2} = Bridge3.hc{1}); 1,2: smt(). 
   + by inline *; auto => />.
-  transitivity {2} { Bridge.bR(); } 
-     ( ={CCAO._kp} ==> ={CCAO._kp} /\ ={Bridge.hc}) 
-     ( ={CCAO._kp} ==> ={CCAO._kp}  /\ Bridge.hc{1} = RO_H1.hc{2} ) ; 1,2:  smt(). 
-   conseq />; ecall (bridge CCAO._kp{2}.`1 CCAO._kp{2}.`2.`2); auto => />. 
+  transitivity {2} { Bridge3.bR(); } 
+     ( ={CCAO._kp} ==> ={CCAO._kp} /\ ={Bridge3.hc}) 
+     ( ={CCAO._kp} ==> ={CCAO._kp}  /\ Bridge3.hc{1} = RO_H1.hc{2} ) ; 1,2:  smt(). 
+   conseq />; ecall (bridge3 CCAO._kp{2}.`1 CCAO._kp{2}.`2.`2); auto => />. 
   + by inline *; auto => />.
 qed.
 
@@ -826,7 +943,7 @@ have -> : dlet (dfun (fun (_ : cph * cph) => kd))
   (fun (hc0 : cph * cph -> key) =>
      dmap kd (fun (kl : key) (cc : cph * cph) => if cc.`1 = c /\ cc.`1 = cc.`2 then kl else hc0 cc)) = 
      (weight kd \cdot dfun (fun (_ : cph * cph) => kd)).
-+ by rewrite -H;congr; rewrite fun_ext => x; congr;smt().
++ by rewrite -H;congr; rewrite fun_ext => x; congr; apply fun_ext => kl; apply fun_ext => cc; rewrite /("_.[_<-_]") /=; case (cc = (c,c)) => h; [rewrite h /= | smt(pairS)].
 rewrite kd_ll /= dscalar1 /=. 
 by rewrite dmap_id.
 qed.
@@ -886,14 +1003,14 @@ module I : Init = {
 
 module HWrap(O : G_t) = {
      proc init(pk : pkey) = {}
-     quantum proc o () {x : msg * cph}: key = {
-         quantum var y;
-         y <@ O.o{(x,(x.`2,x.`2))};
+     qproc o(x : msg * cph) : key = {
+         var y;
+         y <@ O.o((x,(x.`2,x.`2)));
          return y.`1;
      }
      proc o2 (x : cph * cph): key = {
          var y;
-         y <@ O.o{witness,x};
+         y <@ O.o((witness,x));
          return y.`2;
      }
 }.
@@ -948,14 +1065,14 @@ module OWReduction(B : B_t, A : CCAAdv_t) : OWAdv  = {
   }
 
   module O : G_t = {
-    quantum proc o{x :  (msg * cph) * (cph * cph)} = { 
+    qproc o(x : (msg * cph) * (cph * cph)) : key * key = {
        return if inS x then rep x else g x; }
   }
 
   proc find(pk : pkey, c : cph) = {
       var z,mc;
       (g,rep,inS,z) <@ prm(pk,c);
-      mc <@ B(O,Awrap(A)).find(z);
+      mc <@ B(Awrap(A),O).find(z);
       return mc.`1.`1;
   }
 }.
@@ -963,7 +1080,7 @@ module OWReduction(B : B_t, A : CCAAdv_t) : OWAdv  = {
 
 section.
 
-declare module A <: CCAAdv_t {-CCAO,  -G, -RO_F, -RO_H, -RO_H1, -H,  -OWReduction, -PRF, -I}.
+declare qmodule A <: CCAAdv_t {-CCAO,  -G, -RO_F, -RO_H, -RO_H1, -H,  -OWReduction, -PRF, -I}.
 
 
 
@@ -1048,7 +1165,7 @@ qed.
 
 
 lemma red_works(B <: B_t {-OWReduction, -H}) &m:
-   Pr [ B_O(H(I),B,Awrap(A)).main() @ &m : res] <=
+   Pr [ B_O(B,Awrap(A),H(I)).main() @ &m : res] <=
    Pr [ OW(OWReduction(B,A)).main() @ &m : res].
 proof.
 byequiv => //.
@@ -1063,28 +1180,40 @@ qed.
 lemma ow2h_hop  &m d :
     0 <= d =>
 (forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless O.dec => islossless A(O,H).guess) =>
-   (forall (O <: Gi_t), hoare[ A_O(Awrap(A), Count(O)).main : true ==> Count.ch <= d]) => 
+   (forall (O <: Gi_t), qbound Awrap(A,O).run [O.o : d]) =>
     exists (B <: B_t {+Awrap(A)}),
+   (forall (O <: G_t) (A0 <: A_t), islossless O.o =>
+      (forall (O0 <: G_t), islossless O0.o => islossless A0(O0).run) =>
+         islossless B(A0, O).find) /\
+   (forall (O <: Gi_t), qbound B(Awrap(A), O).find [O.o : d]) /\
    `| Pr[ RealIdeal1(RO_H1,RO_F,CCAO3,A).main(false) @ &m : res ] -
       Pr[ RealIdeal1(RO_H1,RO_F,CCAO3,A).main(true) @ &m : res ] | <=
          4%r * d%r * sqrt  Pr [ OW(OWReduction(B,A)).main() @ &m : res ].
-proof. 
-move => d_ge0 A_ll A_bnd (* FIXME: is this the way? *). 
-have [B H] := ow2hsc1h I (Awrap(A) ) &m d _ _. 
+proof.
+move => d_ge0 A_ll A_bnd.
+have H := ow2hsc1h I (Awrap(A) ) &m d _ _.
 + by move => O O_ll;islossless;apply (A_ll (CCAO3(HWrap(O), (RO_F))) (HWrap(O)));islossless.
 + by apply A_bnd.
 have <- := left_hop &m A_ll.
 have <- := right_hop &m.
-exists B.
-have  := red_works B &m.
+exists Find; split.
++ move => O A0 HO Awll. apply (Loss_Find O A0 HO _).
+  move => O0 HO0. apply (Awll O0 HO0).
+split.
++ move => O. apply (qbound1 d (Awrap(A)) O). apply (A_bnd O).
+have  := red_works Find &m.
 smt(ge0_sqrt rpow_hmono).
 qed.
 
 lemma main_theorem &m  d :
     0 <= d =>
 (forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless O.dec => islossless A(O,H).guess) =>
-   (forall (O <: Gi_t), hoare[ A_O(Awrap(A), Count(O)).main : true ==> Count.ch <= d]) => 
+   (forall (O <: Gi_t), qbound Awrap(A,O).run [O.o : d]) =>
     exists (B <: B_t {+Awrap(A)}),
+   (forall (O <: G_t) (A0 <: A_t), islossless O.o =>
+      (forall (O0 <: G_t), islossless O0.o => islossless A0(O0).run) =>
+         islossless B(A0, O).find) /\
+   (forall (O <: Gi_t), qbound B(Awrap(A), O).find [O.o : d]) /\
    `| Pr[ RealIdeal(RO_H,PRF,CCAO,A).main(false) @ &m : res ] -
       Pr[ RealIdeal(RO_H,PRF,CCAO,A).main(true) @ &m : res ] | <= 
        `|Pr[PRF_Security(PRF, D0(RO_H, A)).main()  @ &m : res ] -
@@ -1111,8 +1240,11 @@ have hop1_bad_pr0 := (hop1_bad_pr A  &m false A_ll).
 have hop2_pr := (hop2_pr A &m).
 
 move : (ow2h_hop &m d d_ge0 A_ll A_bnd).
-move => [B HB].
-exists B. 
+move => [B [B_ll [B_q HB]]].
+exists B; split.
++ exact B_ll.
+split.
++ exact B_q.
 
 have bad30_pr := (bad30_pr A &m).
 have bad31_pr := (bad31_pr A &m).
@@ -1163,14 +1295,14 @@ module I : Init = {
 
 module HWrap(O : G_t) = {
      proc init(pk : pkey) = {}
-     quantum proc o () {x : msg * cph}: key = {
-         quantum var y;
-         y <@ O.o{(x,(x.`2,x.`2))};
+     qproc o(x : msg * cph) : key = {
+         var y;
+         y <@ O.o((x,(x.`2,x.`2)));
          return y.`1;
      }
      proc o2 (x : cph * cph): key = {
          var y;
-         y <@ O.o{witness,x};
+         y <@ O.o((witness,x));
          return y.`2;
      }
 }.
@@ -1223,7 +1355,7 @@ module OWReduction(B : B_t, A : CCAAdv_t) : OWAdv  = {
   proc find(pk : pkey, c : cph) = {
       var z,ev, mc;
       (G.g,G.rep,G.inS,z,ev) <@ prm(pk,c);
-      mc <@ B(GH(I),Awrap(A)).find(z);
+      mc <@ B(Awrap(A),GH(I)).find(z);
       return mc.`1.`1;
   }
 }.
@@ -1231,7 +1363,7 @@ module OWReduction(B : B_t, A : CCAAdv_t) : OWAdv  = {
 
 section.
 
-declare module A <: CCAAdv_t {-CCAO,  -G, -RO_F, -RO_H, -RO_H1, -H, -GH, -OWReduction, -PRF, -I}.
+declare qmodule A <: CCAAdv_t {-CCAO,  -G, -RO_F, -RO_H, -RO_H1, -H, -GH, -OWReduction, -PRF, -I}.
 
 
 
@@ -1261,11 +1393,12 @@ move => A_ll.
                                       then kleft0{1} 
                                       else hc{1} cc) = RO_H1.hc{2}); 1: smt().
   transitivity {1} { Bridge.bL(enc pk m); } 
-     (true ==> hc{1} = Bridge.hc0{2} /\ kleft0{1} = Bridge.kl{2} )
-     ( ={pk,m} ==> RO_H1.hc{2} = (fun (cc : cph * cph) => if cc.`1 = enc pk{2} m{2} /\ cc.`1 = cc.`2 then Bridge.kl{1} else Bridge.hc0{1} cc)); 1,2: smt().
+     (true ==> hc{1} = Bridge.hc0{2} /\ kleft0{1} = Bridge.kl{2} /\
+       Bridge.hc{2} =  (fun (cc : cph * cph) => if cc.`1 = enc pk{2} m{2} /\ cc.`1 = cc.`2 then Bridge.kl{2} else Bridge.hc0{2} cc))
+     ( ={pk,m} ==> ={pk,m} /\ RO_H1.hc{2} = Bridge.hc{1}); 1,2: smt(). 
   + by inline *; auto => />.
   transitivity {2} { Bridge.bR(); } 
-     ( ={pk,m} ==> ={pk,m}  /\ Bridge.hc{2} = (fun (cc : cph * cph) => if cc.`1 = enc pk{2} m{2} /\ cc.`1 = cc.`2 then Bridge.kl{1} else Bridge.hc0{1} cc)) 
+     ( ={pk,m} ==> ={pk,m}  /\ ={Bridge.hc}) 
      (={pk,m} ==> ={pk,m}  /\ Bridge.hc{1} = RO_H1.hc{2} ) ; 1,2:  smt(). 
    conseq />; ecall (bridge (enc pk{2} m{2})); auto => />. 
   + by inline *; auto => />.
@@ -1304,11 +1437,12 @@ move => A_ll.
                                       then kright{1} 
                                       else hc{1} cc) = RO_H1.hc{2}); 1: smt().
   transitivity {1} { Bridge.bL(enc pk m); } 
-     (true ==> hc{1} = Bridge.hc0{2} /\ kright{1} = Bridge.kl{2} )
-     ( ={pk,m} ==> RO_H1.hc{2} = (fun (cc : cph * cph) => if cc.`1 = enc pk{2} m{2} /\ cc.`1 = cc.`2 then Bridge.kl{1} else Bridge.hc0{1} cc)); 1,2: smt().
-  + by inline *; swap {1} 1 1 ;auto => />.
+     (true ==> hc{1} = Bridge.hc0{2} /\ kright{1} = Bridge.kl{2} /\
+       Bridge.hc{2} =  (fun (cc : cph * cph) => if cc.`1 = enc pk{2} m{2} /\ cc.`1 = cc.`2 then Bridge.kl{2} else Bridge.hc0{2} cc))
+     ( ={pk,m} ==> ={pk,m} /\ RO_H1.hc{2} = Bridge.hc{1}); 1,2: smt(). 
+  + by inline *; swap {1} 1 1;auto => />.
   transitivity {2} { Bridge.bR(); } 
-     ( ={pk,m} ==> ={pk,m}  /\ Bridge.hc{2} = (fun (cc : cph * cph) => if cc.`1 = enc pk{2} m{2} /\ cc.`1 = cc.`2 then Bridge.kl{1} else Bridge.hc0{1} cc)) 
+     ( ={pk,m} ==> ={pk,m}  /\ ={Bridge.hc}) 
      (={pk,m} ==> ={pk,m}  /\ Bridge.hc{1} = RO_H1.hc{2} ) ; 1,2:  smt(). 
    conseq />; ecall (bridge (enc pk{2} m{2})); auto => />. 
   + by inline *; auto => />.
@@ -1316,7 +1450,7 @@ qed.
 
 
 lemma red_works (B <: B_t {-OWReduction, -GH, -OW}) &m:
-   Pr [ B_O(GH(I),B,Awrap(A)).main() @ &m : res] <=
+   Pr [ B_O(B,GH(I),Awrap(A)).main() @ &m : res] <=
    Pr [ OW(OWReduction(B,A)).main() @ &m : res ].
 proof.
 byequiv => //.
@@ -1327,15 +1461,20 @@ call(_: ={G.g,G.rep,G.inS}).
 by auto => />;smt().
 qed.
 
-lemma ow2h_hop  &m :
+lemma ow2h_hop  &m d :
   (forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless O.dec => islossless A(O,H).guess) =>
+  (forall (O <: G_t), qbound Awrap(A,O).run [O.o : d]) =>
     exists (B <: B_t {+Awrap(A)}),
+   (forall (O <: GH_t) (A0 <: A_t), islossless O.oG => islossless O.oH =>
+      (forall (O0 <: G_t), islossless O0.o => islossless A0(O0).run) =>
+         islossless B(A0, O).find) /\
+   (forall (O <: GH_t), qbound B(Awrap(A), O).find [O.oG : d]) /\
    `| Pr[ RealIdeal1(RO_H1,RO_F,CCAO3,A).main(false) @ &m : res ] -
       Pr[ RealIdeal1(RO_H1,RO_F,CCAO3,A).main(true) @ &m : res ] | <=
          2%r * sqrt  (Pr [ OW(OWReduction(B,A)).main() @ &m : res ] + eps_injective).
-proof. 
-move => A_ll.
-have [B H] := ow2h_2sided I (Awrap(A)) &m eps_injective _ _.
+proof.
+move => A_ll A_bnd.
+have H := ow2h_2sided I (Awrap(A)) &m eps_injective _ _.
 (* The current TwoSided lemma has been strengthened to allow an I
    with epsilon probability of providing a non singleton S.
    That bound must be checked or we should change this proof so
@@ -1347,19 +1486,28 @@ have [B H] := ow2h_2sided I (Awrap(A)) &m eps_injective _ _.
   split; 1: smt(md_ll kd_ll H1.dfun_ll).
   move => ? v ??;split; 1: smt(md_ll kd_ll H1.dfun_ll).
   move => ? v0 ??;split; 1: smt(md_ll kd_ll H1.dfun_ll).
-  move => ? v1 ?? v2 ??; split; rewrite /eps_injective /injective; 1: by  smt(kg_ll mu_not). 
-  by move => ? v3 ? ?; exists((v,enc v3.`1 v),(enc v3.`1 v, enc v3.`1 v)); smt().
+  move => ? v1 ?? v2 ??; split; rewrite /eps_injective; 1: by have h := mu_not kg (fun (kp : pkey * skey) => injective (enc kp.`1)); rewrite /predC /= in h; smt(kg_ll).
+  by move => _ v3 _ Hinj; move: Hinj; rewrite /injective => Hinj; exists ((v,enc v3.`1 v),(enc v3.`1 v, enc v3.`1 v)); move=> x [h1 [h2 h3]]; move: (Hinj _ _ h1) => hx; smt(pairS).
 + by move => O O_ll;islossless; apply (A_ll (CCAO3(HWrap(O), (RO_F))) (HWrap(O)));islossless.
-exists B.
+exists Find; split.
++ move => O A0 HO1 HO2 Awll. apply (loss_Find O A0 HO1 HO2 _).
+  move => O0 HO0. apply (Awll O0 HO0).
+split.
++ move => O. apply (qbound1 d (Awrap(A)) O (G(I))). apply (A_bnd (G(I))).
 have <- := left_hop &m A_ll.
 have <- := right_hop &m A_ll.
-have  := red_works B &m.
+have  := red_works Find &m.
 smt(ge0_sqrt rpow_hmono).
 qed.
 
-lemma main_theorem &m :
+lemma main_theorem &m d :
   (forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless O.dec => islossless A(O,H).guess) =>
+  (forall (O <: G_t), qbound Awrap(A,O).run [O.o : d]) =>
     exists (B <: B_t {+Awrap(A)}),
+   (forall (O <: GH_t) (A0 <: A_t), islossless O.oG => islossless O.oH =>
+      (forall (O0 <: G_t), islossless O0.o => islossless A0(O0).run) =>
+         islossless B(A0, O).find) /\
+   (forall (O <: GH_t), qbound B(Awrap(A), O).find [O.oG : d]) /\
    `| Pr[ RealIdeal(RO_H,PRF,CCAO,A).main(false) @ &m : res ] -
       Pr[ RealIdeal(RO_H,PRF,CCAO,A).main(true) @ &m : res ] | <= 
        `|Pr[PRF_Security(PRF, D0(RO_H, A)).main()  @ &m : res ] -
@@ -1371,7 +1519,7 @@ lemma main_theorem &m :
        Pr[FFC(B1(A)).main() @ &m : res] +
        2%r * sqrt (Pr[OW(OWReduction(B,A)).main() @ &m : res ] + eps_injective).
 proof.
-move => A_ll.
+move => A_ll A_bnd.
 have hop00_pr := (hop00_pr A &m).
 
 have hop01_pr := (hop01_pr A &m).
@@ -1384,9 +1532,12 @@ have hop1_bad_pr0 := (hop1_bad_pr A &m false A_ll).
 
 have hop2_pr := (hop2_pr A &m).
 
-move : (ow2h_hop &m A_ll).
-move => [B HB].
-exists B. 
+move : (ow2h_hop &m d A_ll A_bnd).
+move => [B [B_ll [B_q HB]]].
+exists B; split.
++ exact B_ll.
+split.
++ exact B_q.
 
 have bad30_pr := (bad30_pr A &m).
 have bad31_pr := (bad31_pr A &m).

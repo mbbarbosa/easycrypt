@@ -1,8 +1,229 @@
-require import AllCore RealExp Distr DBool List FinType.
-require (****) T_OW2H T_OWPKE.
+require import AllCore RealExp Distr DBool List FinType. 
+require (****) T_OW2H.
+require QLorR.
 
-clone import T_OWPKE as OWPKE.
+theory OWPKE.
+
+type msg.
+type pkey.
+type cph.
+type rand.
+
+(**************************************************************)
+(*                                                            *)
+(*                   PKE Definitions                          *)
+(*                                                            *)
+(**************************************************************)
+
+op enc : pkey -> msg -> rand -> cph.
+
+op [lossless]kgen : pkey distr.
+
+clone import MUniFinFun with
+   type t <- msg.
+
+clone import FinType as FinR with
+   type t <- rand.
+
+op [lossless uniform full]md : msg distr.
+op [lossless full]rd : rand distr.
+op hd = dfun (fun _ => rd).
+
+module type RO_t = {
+   qproc o(x : msg) : rand
+}.
+
+module RO : RO_t = {
+   var h : msg -> rand
+   proc init() = { h <$ hd; }
+   proc oc(x : msg) : rand = {
+      return h x;
+   }
+   qproc o(x : msg) : rand = {
+      return h x;
+   }
+}.
+
+qmodule type INDAdv = {
+   proc dist(pk : pkey, m0 m1 : msg, c : cph) : bool
+}.
+
+module INDKPA(A : INDAdv) = {
+   proc main() : bool = {
+      var b, pk, m0, m1, mb, c, b', r;
+      b <$ {0,1};
+      pk <$ kgen;
+      m0 <$ md;
+      m1 <$ md;
+      mb <- if b then m1 else m0;
+      r <$ rd;
+      c <- enc pk mb r;
+      b' <@ A.dist(pk, m0, m1,c);
+      return b = b';
+   }
+}.
+
+qmodule type OWAdv = {
+   proc find(pk : pkey, c : cph) : msg
+}.
+
+module OW(A : OWAdv)  = {
+   proc main() = {
+      var pk, m, c, m',r;
+      pk <$ kgen;
+      m <$ md;
+      r <$ rd; 
+      c <- enc pk m r;
+      m' <@ A.find(pk,c);
+      return m = m';
+   }
+}.
+
+qmodule type OWAdv_ROM(O : RO_t) = {
+   include OWAdv
+}.
+
+module OW_ROM(A : OWAdv_ROM)  = {
+   proc main() = {
+      var pk, m, c, m',r;
+      RO.init();
+      pk <$ kgen;
+      m <$ md;
+      r <@ RO.oc(m); 
+      c <- enc pk m r;
+      m' <@ A(RO).find(pk,c);
+      return m = m';
+   }
+}.
+
+(***************** LR GAME INDKPA *****************)
+
+module INDKPA0(A : INDAdv) = {
+   var m0,m1 : msg
+   proc main() : bool = {
+      var pk, mb, c, b', r;
+      pk <$ kgen;
+      m0 <$ md;
+      m1 <$ md;
+      mb <- m0;
+      r <$ rd;
+      c <- enc pk mb r;
+      b' <@ A.dist(pk, m0, m1,c);
+      return b';
+   }
+}.
+
+module INDKPA1(A : INDAdv) = {
+   var m0,m1 : msg
+   proc main() : bool = {
+      var pk, mb, c, b', r;
+      pk <$ kgen;
+      m0 <$ md;
+      m1 <$ md;
+      mb <- m1;
+      r <$ rd;
+      c <- enc pk mb r;
+      b' <@ A.dist(pk, m0, m1,c);
+      return b';
+   }
+}.
+
+clone import QLorR as LorR' with
+  type input <- unit.  
+
+section.
+
+  declare qmodule A <: INDAdv {-INDKPA0,-INDKPA1}.
+
+  lemma pr_KPA_LR &m: 
+    islossless A.dist => 
+    `| Pr[INDKPA1(A).main() @ &m : res] - Pr[INDKPA0(A).main() @ &m : res] | =
+     2%r * `| Pr[INDKPA(A).main() @ &m : res] - 1%r/2%r |.
+  proof.
+    move => A_ll.
+    have -> : Pr[INDKPA(A).main() @ &m : res] = 
+              Pr[RandomLR(INDKPA1(A), INDKPA0(A)).main() @ &m : res].
+    + byequiv (_ : ={glob A} ==> ={res})=> //.
+      proc.      
+      seq 1 1 : (={glob A, b}); first by rnd.
+      if{2}; inline *; wp; call (_: true); auto => /> /#.
+    rewrite -(pr_AdvLR_AdvRndLR (INDKPA1(A)) (INDKPA0(A)) &m) 2:/#.
+    byphoare => //; proc.
+    by call A_ll;islossless.
+  qed.
+
+end section.
+
+(**************************************************************)
+(*                                                            *)
+(*                   IND-KPA => OW                            *)
+(*                                                            *)
+(**************************************************************)
+
+module Reduction(A : OWAdv) : INDAdv = {
+   var m' : msg
+   proc dist(pk : pkey, m0 m1 : msg, c : cph) = {
+      m' <@ A.find(pk,c);
+      return m' = m1;
+   }
+}.
+
+section.
+
+  declare qmodule A <: OWAdv {-INDKPA1,-INDKPA0}.
+  
+lemma indkpa1_ow &m : 
+   Pr [ INDKPA1(Reduction(A)).main() @ &m : res ] = Pr [ OW(A).main() @ &m : res ].
+proof.
+byequiv => //.
+by proc;inline *;wp;call(_:true);wp;rnd;wp;rnd;rnd{1};auto => /> /#.
+qed.
+
+lemma indkpa0_ow &m : 
+  islossless A.find =>
+  Pr [ INDKPA0(Reduction(A)).main() @ &m : res ] = mu1 md witness.
+proof.
+move => A_ll.
+byphoare => //.
+proc;inline *.
+swap 9 2; swap 3 7; wp;rnd (fun m => m = Reduction.m').
+call(_: true); auto => />.
+rewrite kgen_ll /= => pk _ _.
+rewrite md_ll /= => m0 _ _.
+rewrite rd_ll /= => r _ _ m'.
+by rewrite -/(pred1 m') !mu1_uni_ll ?md_uni ?md_ll !md_fu /=.
+qed.
+
+lemma main_lr &m : 
+   islossless A.find =>
+   Pr [ OW(A).main() @ &m : res ]  <= 
+    `| Pr [ INDKPA1(Reduction(A)).main() @ &m : res ] - 
+        Pr [ INDKPA0(Reduction(A)).main() @ &m : res ] |  + mu1 md witness.
+proof. 
+move => A_ll.
+have -> := indkpa1_ow &m.
+have -> := indkpa0_ow &m A_ll.
+smt().
+qed.
+
+lemma main &m : 
+   islossless A.find =>
+   Pr [ OW(A).main() @ &m : res ]  <= 
+    2%r * `| Pr [ INDKPA(Reduction(A)).main() @ &m : res ] - 
+        1%r/2%r |  + mu1 md witness.
+proof. 
+move => A_ll.
+have <- :=  pr_KPA_LR (Reduction(A)) &m _; 1: by islossless.
+by have -> := main_lr &m A_ll.
+qed.
+
+end section.
+
+end OWPKE.
+
+import OWPKE.
 import MUniFinFun.
+
 (**************************************************************)
 (*                                                            *)
 (*                   Security Proof                           *)
@@ -106,7 +327,42 @@ module Reduction(A : OWAdv_ROM) : OWAdv  = {
 
 section.
 
-declare module A <: OWAdv_ROM {-Game1}.
+declare qmodule A <: OWAdv_ROM {-Game1}.
+
+lemma dprodA ['a 'b 'c] (da: 'a distr) (db:'b distr) (dc:'c distr) :
+  da `*` (db `*` dc) = dmap (da `*` db `*` dc) (fun (p:(_ * _) * _) => (p.`1.`1, (p.`1.`2, p.`2))).
+proof.
+rewrite dmap_dprodE !dprod_dlet !dlet_dlet; apply eq_dlet => // a.
+rewrite !dlet_dlet; apply eq_dlet => //= b; rewrite dlet_dunit dlet_unit /= dmap_dlet.
+by apply eq_dlet => //= c; rewrite /(\o) dmap_dunit.
+qed.
+
+lemma dfun_dmap_up ['u] (d : msg -> 'u distr) (x : msg) :
+  is_lossless (d x) =>
+  dfun d = 
+    dmap (dfun d `*` d x) (fun (p: _ * _) => fun x' => if x = x' then p.`2 else p.`1 x').
+proof.
+move=> hll; rewrite dfun_dmap.
+pose n := index x FinT.enum.
+have -> : FinT.enum = take n FinT.enum ++ x :: drop (n + 1) FinT.enum.
++ rewrite -{1}(@cat_take_drop n FinT.enum).
+  by congr; rewrite (@drop_nth witness) 1:index_ge0 1:index_mem 2:nth_index ?FinT.enumP.
+rewrite map_cat /= djoin_cat djoin_cons.
+pose hd := djoinmap d (take n FinT.enum); pose tl := djoinmap d (drop (n + 1) FinT.enum).
+rewrite !dmap_dprodE !dmap_dlet dlet_dlet; apply in_eq_dlet => lhd /supp_djoinmap [shd _] /=.
+rewrite !dmap_dprodE_swap dmap_dlet !dlet_dlet; apply in_eq_dlet => ltl /supp_djoinmap [stl _] /=.
+rewrite eq_sym dlet_swap dlet_dmap; apply eq_dlet => // y.
+rewrite dlet_dlet /= /(\o) -(@dlet_cst (d x) (dmap (dunit (lhd ++ y :: ltl)) tofun) hll).
+apply eq_dlet => // y_.
+rewrite dlet_dmap /dmap !dlet_unit /= /(\o); congr; apply fun_ext => x'.
+rewrite /tofun !nth_cat /=.
+have <- : index x FinT.enum = size lhd.
++ by rewrite -shd size_takel 2:// /n index_size index_ge0.
+case: (x = x') => [<<- //| hne].
+have /#: index x' FinT.enum <> index x FinT.enum.
+apply/negP => h; apply hne.
+by rewrite -(@nth_index x x FinT.enum) 1:FinT.enumP -(@nth_index x x' FinT.enum) 1:FinT.enumP h.
+qed.
 
 lemma dist_match m: 
   (dlet hd
@@ -159,7 +415,7 @@ module Reduction2(B : B_t, A : OWAdv_ROM) : OWAdv  = {
   var r : rand (* for transitivity *)
   proc find(pk : pkey, c : cph) : msg = {
       RO.init();
-      B_O.x <@ B(RO,Awrap(A)).find(pk,c);
+      B_O.x <@ B(Awrap(A), RO).find(pk,c);
       return B_O.x;
   }
 
@@ -167,13 +423,13 @@ module Reduction2(B : B_t, A : OWAdv_ROM) : OWAdv  = {
 
 section.
 
-declare module A <: OWAdv_ROM.
+declare qmodule A <: OWAdv_ROM.
 
-declare module B <: B_t {+Awrap(A)}.
+declare qmodule B <: B_t {+Awrap(A)}.
 
 lemma reduction_works2 &m : 
    Pr [ OW(Reduction2(B,A)).main() @ &m : res ] = 
-   Pr[ B_O(H(I), B, Awrap(A)).main() @ &m :  res ].
+   Pr[ B_O(B, Awrap(A), H(I)).main() @ &m :  res ].
 proof.
 byequiv => //. 
 proc; inline *.
@@ -201,28 +457,31 @@ end section.
 
 section.
 
-declare module A <: OWAdv_ROM {-Game1, -G, -H, -I,-INDKPA1,-INDKPA0}.
+declare qmodule A <: OWAdv_ROM {-Game1, -G, -H, -I,-INDKPA1,-INDKPA0}.
 
 lemma main_theorem_ow &m d : 
-  (forall (O <: RO_t), islossless O.o => islossless A(O).find) =>
-  (forall (O <: Gi_t), hoare[ A_O(Awrap(A), Count(O)).main : true ==> Count.ch <= d]) =>
+  (forall (O <: RO_t), islossless O.o => islossless A(O).find) =>(*
+  (forall (O <: Gi_t), hoare[ A_O(Awrap(A), Count(O)).main : true ==> Count.ch <= d])*)
+  (forall (O <: Gi_t), qbound A(O).find [O.o : d]) =>
   exists (B <: B_t{+Awrap(A)}),
   (forall (O <: RO_t) (A0 <: A_t), islossless O.o => 
    (forall (O0 <: RO_t), islossless O0.o => islossless A0(O0).run)  =>
-      islossless B(O, A0).find) /\
+      islossless B(A0, O).find) /\ (forall (O <: RO_t), qbound B(Awrap(A), O).find [O.o : d ]) /\
   Pr[ OW_ROM(A).main() @ &m : res ] <= 
        Pr [ OW(Reduction(A)).main() @ &m : res]  + 
       4%r * d%r *  sqrt (Pr [ OW(Reduction2(B,A)).main() @ &m : res]).
 move => A_ll A_cnt.
-have [B [B_ll B_adv]] := (ow2hsc1h (I) (Awrap(A)) &m d _ _).
+have B_adv := ow2hsc1h (I) (Awrap(A)) &m d _ _.
 + by move => O O_ll;islossless; apply (A_ll O O_ll).
-+ by apply A_cnt.
-exists B; split. 
-+ move => O A0 HO Awll. apply (B_ll O A0); 1: by apply HO.
-  + by move => O1; apply (Awll O1).
+(*+ by apply A_cnt.*)
++ by move => O; qbound.
+exists Find; split.
++ move => O A0 HO Awll. apply (Loss_Find O A0 HO _).
+  move => O0 HO0. apply (Awll O0 HO0).
++ split. move => O. apply (qbound1 d (Awrap(A)) O). by qbound.
 have H0 := ow2h_hop A &m.
 have H1 := reduction_works A &m A_ll.
-have H2 := reduction_works2 A B &m.
+have H2 := reduction_works2 A Find &m.
 by smt().
 qed. 
 
@@ -231,7 +490,8 @@ op eps_msg = mu1 md witness.
 lemma main_theorem &m d : 
   0 <= d =>
   (forall (O <: RO_t), islossless O.o => islossless A(O).find) =>
-  (forall (O <: Gi_t), hoare[ A_O(Awrap(A), Count(O)).main : true ==> Count.ch <= d]) =>
+  (* (forall (O <: Gi_t), hoare[ A_O(Awrap(A), Count(O)).main : true ==> Count.ch <= d]) =>*)
+  (forall (O <: Gi_t), qbound A(O).find [O.o : d]) =>
   exists (B <: B_t{+Awrap(A)}),
   Pr[ OW_ROM(A).main() @ &m : res ] <= 
     2%r * `| Pr [ INDKPA(OWPKE.Reduction(Reduction(A))).main() @ &m : res ] -  1%r/2%r | + 

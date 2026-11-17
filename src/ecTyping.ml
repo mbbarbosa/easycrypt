@@ -1025,14 +1025,22 @@ let rec trans_msymbol (env : EcEnv.env) (msymb : pmsymbol located) =
               assert false;
 
             let env = EcEnv.Mod.bind_param x tp env in
-            check_sig_mt_cnv env ta tp; a
+            (* A qfunctor may take its parameters in another order: match
+               them against the parameters of [tp] in the order of [a]. *)
+            let tsig = EcEnv.ModTy.sig_of_mt env tp in
+            let tsig =
+              match EcEnv.module_arg_perm env tp a with
+              | None   -> tsig
+              | Some p ->
+                { tsig with mis_params = List.map (List.nth tsig.mis_params) p } in
+            check_sig_cnv `Sub env ta tsig; a
           with TymodCnvFailure error ->
             tyerror loc env (InvalidModAppl (MAE_InvalidArgType(a, error))))
         params args in
 
       let subst =
           List.fold_left2
-            (fun s (x,_) a -> EcSubst.add_module s x a)
+            (fun s xtp a -> EcEnv.add_module_arg env s xtp a)
             EcSubst.empty params args
       in
 
