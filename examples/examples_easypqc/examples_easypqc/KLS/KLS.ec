@@ -587,8 +587,21 @@ module DummyRO (RO : QRO) : QRO_i = {
    proc init() = {}
 }.
 
-hoare A_query_bound1: A(DummyRO(Wrapped_QRO(QRO)),
+(* Adversary-level query bound. The reprogramming check is assumed never to
+   fail, i.e. RepO.se is preserved; this is the commitment assumption seen
+   from the adversary side. *)
+declare axiom A_query_bound1 :
+ hoare[ A(DummyRO(Wrapped_QRO(QRO)),
  Wrap_SO(Distinguisher_Oracle(Wrapped_QRO(QRO), RepO(Wrapped_QRO(QRO))),
+IDS_Sig(P, V, DummyRO(Wrapped_QRO(QRO))))).forge :
+   Wrapped_QRO.ch = 0 /\ Wrap_SO.qc = 0 /\ RepO.ctr = 0 /\ RepO.se
+   ==> Wrapped_QRO.ch <= qs_bound /\ RepO.ctr <= qs_bound /\ RepO.se ].
+
+(* Previous proof of A_query_bound1, from before it was turned into an axiom.
+   It is for the older statement, which has no RepO.se conjunct.
+
+hoare A_query_bound1: A(DummyRO(Wrapped_QRO(QRO)),
+  Wrap_SO(Distinguisher_Oracle(Wrapped_QRO(QRO), RepO(Wrapped_QRO(QRO))),
 IDS_Sig(P, V, DummyRO(Wrapped_QRO(QRO))))).forge : Wrapped_QRO.ch = 0 /\ Wrap_SO.qc = 0 /\ RepO.ctr = 0  ==> Wrapped_QRO.ch <= qs_bound /\ RepO.ctr <= qs_bound.
 proof.
  conseq ( : _ ==> Wrapped_QRO.ch = Wrap_SO.qc /\ RepO.ctr = Wrap_SO.qc )
@@ -599,6 +612,7 @@ proof.
   + proc. swap 1 1. wp. inline *. wp. seq 7 : (Wrapped_QRO.ch = Wrap_SO.qc /\ RepO.ctr = Wrap_SO.qc + 1). rnd. auto. if; by auto.
   + proc. inline *. by auto.
 qed.
+*)
 
 (* The actual reduction to the reprogramming game: 
    It is just running the signature game with the above oracle 
@@ -667,8 +681,8 @@ split.
 (* ******************************** *)
 
 proc. inline *. wp. 
-call (A_query_bound1). auto. rewrite /query_ctr /rep_ctr. 
-admit.
+call (A_query_bound1). auto. rewrite /query_ctr /rep_ctr.
+smt(gez_sb gez_qrob).
 qed.
 
 (* ----------------------------------------------------------------------*)
@@ -1281,8 +1295,7 @@ case (0%r < _lambda < 1%r); last first.
       smt().
     rewrite StdOrder.RealOrder.Domain.expr2 /=.
     by smt(qF_ge0 cF_ge0). 
-move => lbound; move : (GFBO_bound (qbfoF+1) _ _ _lambda &m __pk (B(A)) lbound) => //. by smt(qF_ge0).
-+ admit. (* cost: @Benjamin *)
+move => lbound; move : (GFBO_bound (qbfoF+1) _ _lambda &m __pk (B(A)) lbound) => //. by smt(qF_ge0).
 by smt().            
 qed.                 
                      

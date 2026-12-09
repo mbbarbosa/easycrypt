@@ -1,0 +1,84 @@
+\section{Qbound}
+
+Gate notation. For an expression $\varepsilon$ and a map $\rho$ from program names to registers, the gate $z \mathrel{\oplus\!\!=} \varepsilon\,[\rho]$ reads the registers $\rho(\fv(\varepsilon))$, writes the register $z$, and acts on basis states as
+\[
+\lvert \dots, v_z, \dots\rangle \mapsto \lvert \dots, v_z \oplus \sem{\varepsilon}_\sigma, \dots\rangle,
+\qquad \sigma(x) = v_{\rho(x)} \ \text{for } x \in \fv(\varepsilon).
+\]
+$C_O(a;w)$ applies $U_O$ with argument register $a$ and target register $w$.
+
+Let $\mathrm{Fwd}(c,\kappa,\rho)$ be the function that, given a qproc body $c$, a control name $\kappa$ and a map $\rho$ from names to registers, returns a gate list and a new map $\rho'$. Qproc bodies have no loops, so no bound is needed here.
+
+$$
+\begin{aligned}
+\mathrm{Fwd}(\mathsf{skip},\,\kappa,\,\rho) &= ([\,],\ \rho) \\[4pt]
+\mathrm{Fwd}(x \leftarrow e,\,\kappa,\,\rho) &= \bigl([\,z \mathrel{\oplus\!\!=} (\kappa \wedge e)\,[\rho]\,],\ \rho[x \mapsto z]\bigr) \quad z\ \text{fresh} \\[4pt]
+\mathrm{Fwd}(y \leftarrow O(e),\,\kappa,\,\rho) &= \bigl([\,a \mathrel{\oplus\!\!=} (\kappa \wedge e)\,[\rho],\ C_O(a;w),\ z \mathrel{\oplus\!\!=} (\kappa \wedge \mathit{res})\,[\rho[\mathit{res}\mapsto w]]\,],\ \rho[y \mapsto z]\bigr) \\
+&\quad a,w,z\ \text{fresh};\ \mathit{res}\ \text{a fresh name} \\[4pt]
+\mathrm{Fwd}(y \leftarrow R(\bar e),\,\kappa,\,\rho) &= \bigl(\,[\,a_i \mathrel{\oplus\!\!=} (\kappa \wedge e_i)\,[\rho]\,]_{i} \mathbin{+\!\!+} g_R \mathbin{+\!\!+} [\,z \mathrel{\oplus\!\!=} (\kappa' \wedge r_R)\,[\rho_R]\,],\ \rho[y \mapsto z]\bigr) \\
+&\quad \text{where } (g_R,\rho_R) = \mathrm{Fwd}\bigl(c_R,\ \kappa',\ [\bar p \mapsto \bar a,\ \kappa' \mapsto \rho(\kappa)]\bigr),\quad R \neq O \\
+&\quad a_i,\ z\ \text{fresh};\ \kappa'\ \text{a fresh name bound to the caller's control register} \\[4pt]
+\mathrm{Fwd}(c;d,\kappa,\rho) &= (g_c \mathbin{+\!\!+} g_d,\ \rho'') \\
+&\quad \text{where } (g_c,\rho') = \mathrm{Fwd}(c,\kappa,\rho),\ (g_d,\rho'') = \mathrm{Fwd}(d,\kappa,\rho') \\[4pt]
+\mathrm{Fwd}(\mathsf{if}\ e\ \mathsf{then}\ c\ \mathsf{else}\ d,\,\kappa,\,\rho) &= \bigl([\,k_1 \mathrel{\oplus\!\!=} (\kappa \wedge e)\,[\rho],\ k_0 \mathrel{\oplus\!\!=} (\kappa \wedge \neg e)\,[\rho]\,] \mathbin{+\!\!+} g_c \mathbin{+\!\!+} g_d \mathbin{+\!\!+} M,\ \rho[x \mapsto m_x \ \text{for}\ x \in \mathit{asg}]\bigr) \\
+&\quad \text{where } (g_c,\rho_c) = \mathrm{Fwd}(c,\ b_1,\ \rho[b_1 \mapsto k_1]),\quad (g_d,\rho_d) = \mathrm{Fwd}(d,\ b_0,\ \rho[b_0 \mapsto k_0]) \\
+&\quad M = \bigl[\,m_x \mathrel{\oplus\!\!=} \mathrm{ite}\bigl(b_1,\ x_c,\ \mathrm{ite}(b_0,\ x_d,\ x_0)\bigr)\,[\rho_m]\,\bigr]_{x \in \mathit{asg}} \\
+&\quad \rho_m = \rho[b_1 \mapsto k_1,\ b_0 \mapsto k_0,\ x_c \mapsto \rho_c(x),\ x_d \mapsto \rho_d(x),\ x_0 \mapsto \rho(x)] \\
+&\quad k_1,\ k_0,\ m_x,\ x_c,\ x_d,\ x_0,\ b_1,\ b_0\ \text{fresh};\quad \mathit{asg} = \text{variables assigned in } c \text{ or } d
+\end{aligned}
+$$
+
+Top level, for compiling a qproc $O'$ with body $c_{O'}$, parameters $\bar x$, return expression $r$ and output register $y$:
+
+$$
+\begin{aligned}
+\mathrm{F} &= \bigl[\,\mathit{one} \mathrel{\oplus\!\!=} \mathsf{true}\,\bigr] \mathbin{+\!\!+} g \\
+&\quad \text{where } (g,\rho_F) = \mathrm{Fwd}\bigl(c_{O'},\ \mathit{one},\ [\bar x \mapsto \bar r_{\mathrm{in}},\ \mathit{one} \mapsto \mathit{one}]\bigr) \\[4pt]
+\mathrm{compile}(O',O) &= F \mathbin{+\!\!+} \bigl[\,y \mathrel{\oplus\!\!=} r\,[\rho_F]\,\bigr] \mathbin{+\!\!+} F^{-1}
+\end{aligned}
+$$
+
+\subsection{Bounded loops}
+
+Write $\kw{while}_{\le n}\ e\ \kw{do}\ \kw{c}$ for a loop with declared bound $n \in \mathbb N$. It has the same typing rule and the same semantics as $\kw{while}\ e\ \kw{do}\ \kw{c}$. The declaration carries the obligation
+\[
+(\mathrm{B}_n)\qquad \forall \Omega \in \mathcal S.\quad
+\Tr\Bigl[\Pi^e_{\mathrm{true}}\bigl((\sem{c}\circ\Pi^e_{\mathrm{true}})^{n}(\Omega)\bigr)\Bigr] = 0,
+\]
+that is, after $n$ iterations the guard is false on every run. The obligation is a semantic side condition. It can be discharged with a variant argument, which is a logic rule and is not derived from the denotation alone.
+
+\subsection{Query count}
+
+For a qproc $R$, let $w_O(R) = 1$ if $R = O$. Otherwise $w_O(R)$ is the number of $C_O$ gates in $\mathrm{compile}(R,O)$. For an adversary body $\kw{c}$, define $\mathrm{cnt}_O(\kw{c})$ by recursion on the structure of $\kw{c}$:
+
+$$
+\begin{aligned}
+\mathrm{cnt}_O(\kw{skip}) &= 0 \\
+\mathrm{cnt}_O(\mathbf{x} \leftarrow e) &= 0 \\
+\mathrm{cnt}_O(\mathbf{x} \xleftarrow{\$} d) &= 0 \\
+\mathrm{cnt}_O(\mathbf{x} \leftarrow \kw{qcomputation}(e)) &= 0 \\
+\mathrm{cnt}_O(\kw{qcall}(p,\mathbf{x},\mathbf{y})) &= w_O(p) \\
+\mathrm{cnt}_O(\mathbf{x} \leftarrow P(e)) &= \mathrm{cnt}_O(c_P) \\
+\mathrm{cnt}_O(\mathbf{x} \leftarrow \mathcal{A}(e)) &= \mathrm{cnt}_O(c_{\mathcal{A}}) \\
+\mathrm{cnt}_O(\mathbf{c};\,\mathbf{d}) &= \mathrm{cnt}_O(\mathbf{c}) + \mathrm{cnt}_O(\mathbf{d}) \\
+\mathrm{cnt}_O(\kw{if}\ e\ \kw{then}\ \mathbf{c}\ \kw{else}\ \mathbf{d}) &= \max\bigl(\mathrm{cnt}_O(\mathbf{c}),\ \mathrm{cnt}_O(\mathbf{d})\bigr) \\
+\mathrm{cnt}_O(\kw{while}_{\le n}\ e\ \kw{do}\ \mathbf{c}) &= n \cdot \mathrm{cnt}_O(\mathbf{c}) \\
+\mathrm{cnt}_O(\kw{while}\ e\ \kw{do}\ \mathbf{c}) &= \begin{cases} 0 & \text{if } \mathrm{cnt}_O(\mathbf{c}) = 0, \\ \text{undefined} & \text{otherwise.} \end{cases}
+\end{aligned}
+$$
+
+\subsection{qbound}
+
+\begin{definition}[qbound]
+For an adversary $\mathcal{A}$ with body $c_{\mathcal{A}}$ and an oracle $O$, $\mathsf{qbound}\ \mathcal{A}[O : q]$ holds iff
+\begin{enumerate}
+\item $\mathrm{cnt}_O(c_{\mathcal{A}})$ is defined and $\mathrm{cnt}_O(c_{\mathcal{A}}) \le q$, and
+\item every bounded loop $\kw{while}_{\le n}$ occurring in $c_{\mathcal{A}}$, or in a body that $c_{\mathcal{A}}$ calls, satisfies $(\mathrm{B}_n)$.
+\end{enumerate}
+\end{definition}
+
+\begin{itemize}
+\item The adversary's branches take the maximum, because a run follows one branch. The circuit from $\mathrm{compile}$ applies both branches, so its count is a sum.
+\item $\mathrm{cnt}_O$ is a worst-case count over runs. Under $(\mathrm{B}_n)$, a bounded loop runs at most $n$ times on every run, so $n \cdot \mathrm{cnt}_O(\kw{c})$ bounds its queries.
+\item An unbounded loop is allowed only when its body makes no queries to $O$.
+\end{itemize}

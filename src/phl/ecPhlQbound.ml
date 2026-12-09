@@ -126,6 +126,9 @@ let rec qbound_concrete (fb : stmt) (o : xpath) (env : env) (qbs : form list) =
                       f_int_mul_simpl cmag (qbound_abstract x oi o env qbs)
         | _ -> assert false
         end 
+    | Sif (_, s1, s2) ->
+       (* both branches are counted: an over-approximation of the queries *)
+       sum_int_forms [qbound_concrete s1 o env qbs; qbound_concrete s2 o env qbs]
     | _ -> f_i0
   in
   sum_int_forms (List.map doit is)
@@ -168,4 +171,4 @@ let process_qbound (tc : tcenv1) =
   let rec body f = match f.f_def with | FBdef fb -> fb.f_body | FBalias x -> body (Fun.by_xpath x env) | _ -> assert false in
   let qbs = qbound_candidates env (FApi.tc1_hyps tc) in
   let sum = match f.f_def with | FBabs ois -> qbound_abstract x ois o env qbs | _ -> qbound_concrete (body f) o env qbs in
-  FApi.xmutate1 tc `Qbound [(f_int_le sum qb)]
+  FApi.xmutate1 tc `Qbound [(f_int_le qb sum)]

@@ -1,0 +1,1063 @@
+\documentclass{article}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{quantikz}
+\usepackage{stmaryrd}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xparse}
+\usepackage{mathpartir}
+
+\title{Logic}
+\date{November 2026}
+
+\newcommand{\instr}[2]{\text{Instr}_{#1}(#2)}
+\newcommand{\channelminus}[1]{\text{C}^-(#1)}
+\newcommand{\cp}[1]{\text{CP}(#1)}
+\newcommand{\pos}[1]{\text{Pos}(#1)}
+\newcommand{\pvec}[1]{\mathcal{P}(#1)}
+\newcommand{\pvecsub}[1]{\mathcal{P}^{\leq 1}(#1)}
+\newcommand{\C}[1]{\mathbb{C}^{#1}}
+\newcommand{\adv}[0]{\mathcal{A}}
+\newcommand{\dospace}[1]{\text{D}(#1)}
+\newcommand{\type}[1]{\text{Type}_{#1}}
+\newcommand{\trace}[1]{\text{Tr}[#1]}
+\newcommand{\kw}[1]{\mathbf{#1}}                 % keywords
+\newcommand{\rep}[1]{\overline{#1}}              % possibly empty list
+\newcommand{\asg}{\xleftarrow{}}                         % assignment
+\newcommand{\sample}{\xleftarrow{\$}}            % random sampling
+\newcommand{\proc}[1]{\mathrm{P}(#1)}
+\newcommand{\sem}[1]{\llbracket #1 \rrbracket}
+\newcommand{\singcq}[2]{\bigl\langle #1, #2 \bigr\rangle}
+\newcommand{\singcqo}[0]{\singcq{\sigma}{\rho}}
+\newcommand{\singcqi}[0]{\singcq{\sigma_1}{\rho_1}}
+\newcommand{\singcqii}[0]{\singcq{\sigma_2}{\rho_2}}
+\newcommand{\cq}{\mathcal{CQ}}
+\newcommand{\Mem}{\mathit{Mem}}
+\newcommand{\enter}[1]{\mathrm{enter}_{#1}}
+\newcommand{\ret}[1]{\mathrm{ret}_{#1}}
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\tagg}[1]{\langle #1 \rangle}
+\newcommand{\cqcoup}[0]{\Omega_{\times}}
+\newcommand{\valmarg}[0]{\models_{marg}}
+\newcommand{\quanteq}[0]{(=_{\mathsf Q})}
+\newcommand{\cls}{\mathrm{cls}}
+\newcommand{\astp}[1]{\mathrm{ast}(#1)}
+\newcommand{\free}[1]{\mathrm{free}(#1)}
+\newcommand{\MV}[1]{\mathrm{MV}(#1)}
+\newcommand{\LMV}{\mathrm{LMV}}
+\newcommand{\qeq}{(=_{\mathrm Q})}
+\newcommand{\eqcmem}[1]{\mathrm{eqcmem}(#1)}
+\newcommand{\eqmem}{\mathrm{eqmem}_{\mathcal A}}
+\newcommand{\Ent}{\Longrightarrow}
+\newcommand{\defeq}{\triangleq}
+\newcommand{\supp}[1]{\lceil #1 \rceil}
+\newcommand{\tyexp}[1]{\text{Type}^\text{exp}_{#1}}
+\newcommand{\Var}[1]{\mathrm{Var}(#1)}
+\newcommand{\Pre}{\Phi}
+\newcommand{\fwd}{\text{Fwd}}
+\newcommand{\fv}{\text{FV}}
+
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{remark}{Remark}
+
+\begin{document}
+
+\maketitle
+
+\section{Quantum Background}
+
+The state space of a quantum system is a complex Euclidean space $\mathcal{H}$, which is a vector space with inner product in the finite-dimensional case.
+
+A \textit{probabilistic state} of a register X refers to a probability distribution, or random mixture, over the classical states of that register. Assuming the classical state set of X is $\Sigma$, a probabilistic state of X is identified with a probability vector $p \in \pvec{\Sigma}$; the value $p(a)$ represents the probability associated with a given classical state $a \in \Sigma$.
+
+Let $\mathcal{X} = \C{\Sigma}$ be the complex Euclidean space associated with X. Within the set $D(\mathcal{X)}$ of states of X, one may represent the possible classical states of X in the following way: the operator $E_{a,a} \in D(\mathcal{X})$ is taken as a representation of the register X being in the classical state $a$, for each $a \in \Sigma$. Through this association, probabilistic states of registers correspond to diagonal density operators, with each probability state $p \in \pvec{\Sigma}$ being represented by the density operator
+
+\[
+  \sum_{a \in \Sigma} p(a) E_{a,a} = \text{Diag}(p).
+\]
+
+A classical register is any register that is completely unaffected by the application of the dephasing channel $\Delta$ at any moment during its existence. Every state of a classical register is necessarily a diagonal density operator, corresponding to a probabilistic state, as these are the density operators that are invariant under the action of the channel $\Delta$. For a classical register X and an arbitrary register Y, the states of the compound register $(X,Y)$ take the form
+
+\[
+   \sum_{a \in \Sigma} \;  p(a) E_{a,a}  \; \otimes \; \rho_a
+\]
+
+for $\Sigma$ being the classical state set of X, $\{\rho_a : a \in \Sigma\} \subseteq D(\mathcal{Y})$ being an arbitrary collection of states of Y, and $p \in \pvec{\Sigma}$ being a probability vector. States of this form are commonly called \textit{classical-quantum} states. States having this form can be associated with the ensemble $\mu : \Sigma \xrightarrow[]{} \pos{\mathcal{Y}}$ defined as $\mu(a) = p(a)\rho_a$ for each $a \in \Sigma$.
+
+Let $\instr{T}{\mathcal{X}} = \{ (\Phi_a)_{a \in T} \; | \; \forall a, \Phi_a  \in \cp{\mathcal{X}} \; \land \; \sum_{a \in T} \Phi_a \in \channelminus{\mathcal{X}} \}$.
+
+\section{Program state}
+
+Let $V$ be the finite set of classical variables and $\mathrm{Type}_x$ the finite set of values of $x\in V$. $\Sigma_V$ is the set of functions $\sigma$ on $V$ with $\sigma(x)\in\mathrm{Type}_x$ for all $x\in V$. Writing $\sigma=(\sigma.\mathrm{loc},\,\sigma.\mathrm{glob})$ splits $\sigma$ into its local and global parts. $\Sigma_V$ is finite, so every sum over $\Sigma_V$ is a finite sum.
+
+
+For natural $n$, let $\{\adv_i\}_i$ be a set of quantum oracle adversaries, each one having a register X$_i$ with a complex Euclidean space $\mathcal{X}_i$ of its choosing. The inital state of an adversary $\adv_i$ is given by $\rho{_\adv}_i \in \dospace{\mathcal{X}_i}$. The compound register X = (X${_\adv}_{1}$,...,X${_\adv}_n$) has complex Euclidean space $\mathcal{X} = \mathcal{X}{_\adv}_1 \; \otimes \; ... \; \otimes \; \mathcal{X}{_\adv}_n$ and state $\rho = \rho{_\adv}_1 \; \otimes \; ... \; \otimes \; \rho{_\adv}_n$.
+
+The state of a classical-quantum program (cq-state) is given by a function $\Omega : \Sigma_V \xrightarrow[]{} \pos{\mathcal{X}}$ denominated cq-state with the property that 
+
+\[
+\sum_{\sigma \in \Sigma_V} \trace{\Omega(\sigma) } \leq 1.
+\]
+
+Let $\mathcal S$ be the set of program states. $\Omega(\sigma)$ is the quantum state of $X$ in the branch where the classical variables hold $\sigma$, and its trace is the probability of that branch.
+
+For $\sigma\in\Sigma_V$ and $A\in\mathrm{Pos}(\mathcal X)$, $\langle\sigma,A\rangle\in\mathcal S$ is the program state with value $A$ at $\sigma$ and $0$ elsewhere. Any cq-state $\Omega \in \mathcal{S}$ can be written as
+
+\[
+\sum_{\sigma \in \Sigma_V} \singcq{\sigma}{\Omega(\sigma)}
+\]
+
+Under the identification of the background, where $E_{\sigma,\sigma}$ represents the classical state $\sigma$, $\Omega$ corresponds to $\sum_\sigma E_{\sigma,\sigma}\otimes\Omega(\sigma)$. So $\langle\sigma,A\rangle$ corresponds to $E_{\sigma,\sigma}\otimes A$.
+
+\paragraph{Image.} For $f:\Sigma_V\to\Sigma_V$ and $\Omega\in\mathcal S$,
+\[
+f_*\Omega=\sum_\sigma\langle f(\sigma),\Omega(\sigma)\rangle .
+\]
+
+\paragraph{Filter.} For an expression $e$ and $b\in\{\mathrm{true},\mathrm{false}\}$,
+\[
+\Pi^e_b(\Omega)=\sum_{\sigma:\ \sem{e}_\sigma=b}\langle\sigma,\Omega(\sigma)\rangle .
+\]
+
+\paragraph{Procedure calls.} Let $P$ be a procedure with parameters $\bar x_P$, body $c_P$ and return expression $r_P$ (the expression $E(P).\mathrm{re}$ of its declaration). Let $\iota$ be the default values of the local variables. For a call $\bar x\leftarrow P(\bar e)$ made from memory $\sigma$:
+\begin{align*}
+\enter{P,\bar e}(\sigma) &= \bigl(\iota\{\sem{\bar e}_\sigma/\bar x_P\},\ \sigma.\mathrm{glob}\bigr),\\
+\ret{P,\bar x,\sigma}(\tau) &= \bigl(\sigma.\mathrm{loc}\{\sem{r_P}_\tau/\bar x\},\ \tau.\mathrm{glob}\bigr).
+\end{align*}
+Here $\enter{P,\bar e}(\sigma)$ is the callee's starting memory, and $\ret{P,\bar x,\sigma}(\tau)$ is the caller's memory after the callee ends in memory $\tau$.
+
+
+\section{Program syntax}
+
+Overall, the language presented is an extension of a generic pWhile language. In a program written in this language, calls to quantum adversaries are allowed. Quantum adversaries' bodies can have two extra instructions: application of an arbitrary quantum instrument to its state and a quantum oracle call to a function which is induced by a program written in a restricted set of instructions.
+
+
+\begin{align*}
+ \kw{c}:= \; \ & \kw{x} \leftarrow e & \text{(classical assignment)} \\[6pt]
+ & \kw{x} \xleftarrow{\$} d & \text{(classical sampling)} \\[6pt]
+ & \kw{if}\ e\ \kw{then}\ \kw{c}\ \kw{else}\ \kw{d} & \text{(conditional)} \\[6pt]
+ & \kw{while}\ e\ \kw{do}\ \kw{c} & \text{(loop)} \\[6pt]
+ & \kw{x} \leftarrow \proc{e} & \text{(procedure call)} \\[6pt]
+ & \kw{x} \leftarrow \adv(e) & \text{(adversary call)} \\[14pt]
+\kw{d}:= & \kw{skip} & \text{(no operation)} \\[6pt]
+ & \kw{c};\ \kw{d} & \text{(sequential composition)}
+\end{align*} 
+
+A program is well-typed according to the following rules:
+\begin{itemize}
+    \item $\kw{x} \leftarrow e $ is well-typed if $\tyexp{e} \subseteq \type{x}$
+    \item $\kw{x} \xleftarrow{\$} d$ is well-typed if $\tyexp{d} \subseteq \pvecsub{\type{x}} $
+    \item $\kw{if}\ e\ \kw{then}\ \kw{c}\ \kw{else}\ \kw{d}$ is well-typed if $\tyexp{e} \subseteq \mathbb{B}$ and $\kw{c}$ and $\kw{d}$ are well-typed
+    \item $\kw{while}\ e\ \kw{do}\ \kw{c}$ is well-typed if $\tyexp{e} \subseteq \mathbb{B}$ and $\kw{c}$ is well-typed
+    \item $\kw{x} \leftarrow \proc{e}$ is well-typed if $\tyexp{e} \subseteq \type{E(P).\kw{params}}$
+    \item $\kw{x} \leftarrow \adv(e)$ is well-typed if $\tyexp{e} \subseteq \type{E(\adv).\kw{params}}$
+    \item $\kw{c};\ \kw{d}$ is well-typed if $\kw{c}$ and $\kw{d}$ are well-typed.
+\end{itemize}
+
+Adversaries have an extended set of instructions: \\
+
+\begin{align*}
+\kw{c'}:= & \kw{c} & \text{(classical instruction)} \\[6pt]
+& \kw{x} \xleftarrow[]{} \kw{qcomputation}(e) & \text{(quantum instrument)}\\[6pt]
+& \kw{qcall}( p, \kw{x}, \kw{y})  & \text{(quantum oracle call)}\\[6pt]
+\kw{d}:= & \kw{skip} & \text{(no operation)} \\[6pt]
+ & \kw{c'};\ \kw{d} & \text{(sequential composition)}
+\end{align*} 
+
+As for the new instructions:
+
+\begin{itemize}
+    \item $\kw{x} \xleftarrow[]{} \kw{qcomputation}(e)$ is well-typed if $\tyexp{e} \subseteq \instr{\type{x}}{\mathcal{X}_{\adv}}$
+    \item $\kw{qcall}( p, \kw{X}, \kw{Y})$ is well-typed if $\mathcal{X} = \mathbb{C}^{A}$ , $\mathcal{Y} = \mathbb{C}^{B}$ and $ \type{E(p).\kw{params}} \subseteq A $ , $ \tyexp{E(p).\kw{re}} \subseteq B $, where $\mathcal{X}$ and $\mathcal{Y}$ are the state spaces of distinct registers $\kw{X}$ and $\kw{Y}$, respectively, which belong to the caller adversary. In addition, $p$ is a qproc.
+\end{itemize}
+Instructions for qprocs:
+
+\begin{align*}
+\kw{c''}:= & \kw{x} \leftarrow e & \text{(classical assignment)} \\[6pt]
+ & \kw{if}\ e\ \kw{then}\ \kw{c}\ \kw{else}\ \kw{d} & \text{(conditional)} \\[6pt]
+ & \kw{x} \leftarrow \proc{e} & \text{(procedure call)} \\[6pt]
+\kw{d}:= & \kw{skip} & \text{(no operation)} \\[6pt]
+ & \kw{c''};\ \kw{d} & \text{(sequential composition)}
+\end{align*} 
+
+\begin{itemize}
+    \item $\kw{x} \leftarrow e $ is well-typed if $\kw{x}$ is not a global variable.
+    \item $\kw{x} \leftarrow \proc{e}$ is well-typed if $\mathrm{P}$ is a qproc and $\tyexp{e} \subseteq \type{E(P).\kw{params}}$.
+\end{itemize}
+
+
+\begin{definition}[Program]
+A program consists of a command and an environment $E$, which maps a procedure identifier to its declaration, consisting of its formal parameters, its body, and a return expression.
+\[
+\mathrm{decl} \defeq \{\, \kw{params} : \mathrm{list}\ \mathcal{V};\ \kw{body} : \mathcal{C};\ \kw{re} : \mathcal{E} \,\}.
+\]
+The environment specifies the type of the parameters and the return expression, so that procedure calls are always well-typed.
+\end{definition}
+
+
+\section{Qproc functions and their unitaries}
+\label{sec:qproc}
+
+A qproc body has no loops, sampling or quantum instructions, so its semantics is a total deterministic function $\sem{c}_{\det}:\Sigma_V\to\Sigma_V$:
+\begin{align*}
+\sem{\kw{skip}}_{\det}(\sigma) &= \sigma\\
+\sem{c;\,d}_{\det} &= \sem{d}_{\det}\circ\sem{c}_{\det}\\
+\sem{\bar x \leftarrow e}_{\det}(\sigma) &= \sigma[\sem{e}_\sigma/\bar x]\\
+\sem{\kw{if}\ e\ \kw{then}\ c\ \kw{else}\ d}_{\det}(\sigma) &=
+\begin{cases}
+\sem{c}_{\det}(\sigma) & \text{if } \sem{e}_\sigma=\mathrm{true},\\
+\sem{d}_{\det}(\sigma) & \text{if } \sem{e}_\sigma=\mathrm{false},
+\end{cases}\\
+\sem{\bar x \leftarrow P(\bar e)}_{\det}(\sigma) &= \ret{P,\bar x,\sigma}\Bigl(\sem{c_P}_{\det}\bigl(\enter{P,\bar e}(\sigma)\bigr)\Bigr)
+\end{align*}
+
+For a qproc $O$ with parameters $\bar x$, body $c_O$ and return expression $r_O$, the function it computes in memory $\sigma$ is
+\[
+[O]_\sigma(a)=\sem{r_O}_{\tau},
+\qquad\text{where}\qquad
+\tau=\sem{c_O}_{\det}\bigl(\iota[a/\bar x],\ \sigma.\mathrm{glob}\bigr).
+\]
+So $[O]_\sigma$ depends on $\sigma$ only through $\sigma.\mathrm{glob}$.
+
+\begin{theorem}[Induced classical function]
+Let $O$ be a qproc with body $c_O$. Then there is a total function $g_O:\Sigma_V\to\Sigma_V$ such that for all $\sigma\in\Sigma_V$ and $A\in\mathrm{Pos}(\mathcal X)$,
+\[
+\sem{c_O}\bigl(\langle\sigma,A\rangle\bigr)=\langle g_O(\sigma),A\rangle .
+\]
+In particular $\sem{c_O}$ is a point mass on the classical memory at every input, and the quantum operator $A$ is passed through unchanged.
+\end{theorem}
+
+\begin{proof}
+We induct on the structure of the body $c_O$. For a call to a qproc $P$, the induction hypothesis is applied to $P$. This is well founded because the call graph is acyclic. Fix $\sigma$ and $A$.
+
+\emph{Case $\kw{skip}$.} $\sem{\kw{skip}}\langle\sigma,A\rangle=\langle\sigma,A\rangle$, so $g_O=\mathrm{id}$.
+
+\emph{Case $\bar x\leftarrow e$.} By (F5), $\sem{\bar x\leftarrow e}\langle\sigma,A\rangle=\langle\sigma\{\sem{e}_\sigma/\bar x\},A\rangle$. Take $g_O(\sigma)=\sigma\{\sem{e}_\sigma/\bar x\}$. This is total by (F4).
+
+\emph{Case $c;\,d$.} By the induction hypothesis there are total $g_c$ and $g_d$ with $\sem{c}\langle\sigma,A\rangle=\langle g_c(\sigma),A\rangle$ and $\sem{d}\langle\tau,A\rangle=\langle g_d(\tau),A\rangle$ for all $\tau$. Since $\sem{c;\,d}=\sem{d}\circ\sem{c}$,
+\[
+\sem{c;\,d}\langle\sigma,A\rangle=\sem{d}\bigl(\langle g_c(\sigma),A\rangle\bigr)=\langle g_d(g_c(\sigma)),A\rangle .
+\]
+Take $g_O=g_d\circ g_c$.
+
+\emph{Case $\kw{if}\ e\ \kw{then}\ c\ \kw{else}\ d$.} By the conditional clause,
+\[
+\sem{\kw{if}\ e\ \kw{then}\ c\ \kw{else}\ d}\langle\sigma,A\rangle
+  =\sem{c}\bigl(\Pi^e_{\mathrm{true}}\langle\sigma,A\rangle\bigr)+\sem{d}\bigl(\Pi^e_{\mathrm{false}}\langle\sigma,A\rangle\bigr).
+\]
+Exactly one of the two filters keeps $\langle\sigma,A\rangle$ and the other gives $0$. Two subcases:
+\begin{itemize}
+\item If $\sem{e}_\sigma=\mathrm{true}$, the expression equals $\sem{c}\langle\sigma,A\rangle+\sem{d}(0)=\langle g_c(\sigma),A\rangle+0$.
+\item If $\sem{e}_\sigma=\mathrm{false}$, the expression equals $\sem{c}(0)+\sem{d}\langle\sigma,A\rangle=0+\langle g_d(\sigma),A\rangle$.
+\end{itemize}
+So $\sem{\kw{if}\ e\ \kw{then}\ c\ \kw{else}\ d}\langle\sigma,A\rangle=\langle g_O(\sigma),A\rangle$ with
+\[
+g_O(\sigma)=\begin{cases}
+g_c(\sigma) & \text{if } \sem{e}_\sigma=\mathrm{true},\\
+g_d(\sigma) & \text{if } \sem{e}_\sigma=\mathrm{false}.
+\end{cases}
+\]
+which is total.
+
+\emph{Case $\bar x\leftarrow P(\bar e)$.} Let $\tau=\enter{P,\bar e}(\sigma)$. By the call clause and the induction hypothesis for $P$ (which gives $\sem{c_P}\langle\tau,A\rangle=\langle g_P(\tau),A\rangle$),
+\[
+\sem{\bar x\leftarrow P(\bar e)}\langle\sigma,A\rangle
+  =\bigl(\ret{P,\bar x,\sigma}\bigr)_*\,\sem{c_P}\langle\tau,A\rangle
+  =\bigl(\ret{P,\bar x,\sigma}\bigr)_*\langle g_P(\tau),A\rangle
+  =\bigl\langle \ret{P,\bar x,\sigma}\bigl(g_P(\tau)\bigr),A\bigr\rangle .
+\]
+Take $g_O(\sigma)=\ret{P,\bar x,\sigma}\bigl(g_P(\enter{P,\bar e}(\sigma))\bigr)$. This is total, since $\enter{P,\bar e}$, $\ret{P,\bar x,\sigma}$ and $g_P$ are.
+
+This covers all forms of the body, so the theorem holds for every qproc.
+\end{proof}
+
+The unitary of $O$ in memory $\sigma$ is determined on computational basis states by
+\[
+U_{[O]_\sigma}\,|a\rangle_x|b\rangle_y=|a\rangle_x\,|b\oplus[O]_\sigma(a)\rangle_y,
+\]
+and extended linearly. $U^{x,y}_{[O]_\sigma}$ acts on $\mathcal X$ as $U_{[O]_\sigma}$ on registers $x,y$, tensored with the identity on all other registers of $\mathcal X$. If $x$ and $y$ are not adjacent, the tensor factors are reordered first.
+
+
+\section{Operational Semantics}
+
+\begin{align*}
+    (\kw{skip}, \singcqo ,[\;]) & \xrightarrow{} (\kw{skip}, \singcqo ,[\;]) \\
+    (\kw{skip}, \singcqo ,(x,e,c,l) :: F) & \xrightarrow{} (c, \singcq{(l,\sigma.\kw{glob})\{\sem{e}_{\sigma}/x\}}{\rho} ,F)  \\   
+    (x \xleftarrow[]{} p(e); c, \singcqo, F) & \xrightarrow[]{} (E(p).\kw{body}, \singcq{(\iota[\sem{\overline{e}}_{\sigma}/E(p).\kw{params}], \sigma.\kw{glob} )}{\rho}, (x,E(p).\kw{re}, c, \sigma.\kw{loc}) :: F ) \\
+    (\kw{if} \; e \; \kw{then} \; c_1 \; \kw{else} \; c_2; c, \singcq{\sigma}{\rho}, F) & \xrightarrow[]{} (c1;c,\singcqo, F) \ \ \ \ \text{if} \sem{e}_{\sigma} = \kw{true} \\
+    (\kw{if} \; e \; \kw{then} \; c_1 \; \kw{else} \; c_2; c, \singcq{\sigma}{\rho}, F) & \xrightarrow[]{} (c2;c,\singcqo, F) \ \ \ \ \text{if} \sem{e}_{\sigma} = \kw{false} \\
+    ((\kw{while} \; e \; \kw{do} \; c ); c', \singcq{\sigma}{\rho}, F) & \xrightarrow[]{} (c; (\kw{while} \; e \; \kw{do} \; c); c',\singcqo, F) \ \ \ \ \text{if} \sem{e}_{\sigma} = \kw{true} \\
+    ((\kw{while} \; e \; \kw{do} \; c ); c', \singcq{\sigma}{\rho}, F) & \xrightarrow[]{} (c',\singcqo, F) \ \ \ \ \text{if} \sem{e}_{\sigma} = \kw{false} \\
+    (x \xleftarrow[]{} e; c, \singcqo , F) & \xrightarrow[]{} (c, \singcq{\sigma\{ \sem{e}_{\sigma}/x \}}{\rho}, F ) \\
+    (x \sample d; c, \singcqo, F) & \xrightarrow[]{} (c, \singcq{\sigma \{ v/x\} }{(\sem{d}_{\sigma}(v)) \rho} \\
+    (x \xleftarrow[]{} \kw{qcomputation} (e); c, \singcqo, F) & \xrightarrow[]{} (c, \singcq{\sigma \{i/x \}}{\Phi_i(\rho)}, F) \qquad \Phi = \sem{e}_{\sigma}  \\
+    (\kw{qcall}(p,\kw{X},\kw{Y}); c, \singcqo, F) & \xrightarrow[]{} (c, \singcq{\sigma}{(V)\rho(V^{\dagger})}), \qquad V = U^{x,y}_{[E(p)]_\sigma}
+\end{align*}
+
+\section{Denotational semantics}
+
+The denotation $\sem{c}:\mathcal S\to\mathcal S$ is defined by induction on $c$:
+\begin{align*}
+\sem{\kw{skip}}(\Omega) &= \Omega\\
+\sem{c;\,d}(\Omega) &= \sem{d}\bigl(\sem{c}(\Omega)\bigr)\\
+\sem{ x \leftarrow e}(\singcqo) &=  \bigl\langle\sigma[\sem{e}_\sigma/ x],\ \rho\bigr\rangle\\
+\sem{ x \xleftarrow{\$} e}(\Omega) &=  \sum_v \bigl\langle\sigma\{v/ x\},\ \sem{e}_\sigma(v)\,\rho\bigr\rangle\\
+\sem{\kw{if}\ e\ \kw{then}\ c\ \kw{else}\ d}(\Omega) &= \sem{c}\bigl(\Pi^e_{\mathrm{true}}(\Omega)\bigr)+\sem{d}\bigl(\Pi^e_{\mathrm{false}}(\Omega)\bigr)\\
+\sem{\kw{while}\ e\ \kw{do}\ c}(\Omega) &= \sum_{n\ge 0}\Pi^e_{\mathrm{false}}\Bigl(\bigl(\sem{c}\circ\Pi^e_{\mathrm{true}}\bigr)^{n}(\Omega)\Bigr)\\
+\sem{ x \leftarrow P(e)}(\singcqo) &= \bigl(\ret{P,\bar x,\sigma}\bigr)_*\,\sem{c_P}\Bigl(\bigl\langle\enter{P,\bar e}(\sigma),\ \rho\bigr\rangle\Bigr)
+\end{align*}
+The clause for an adversary call $\bar x\leftarrow A(\bar e)$ is the same as the last one, with the body $c_A$ of $A$ in place of $c_P$.
+
+The quantum instructions are:
+\begin{align*}
+\sem{x \xleftarrow[]{} \kw{qcomputation} (e)}(\singcqo) &= \sum_i \bigl\langle\sigma\{i/\bar x\},\ \Phi_i(\rho)\bigr\rangle \qquad \Phi = \sem{e}_{\sigma} \\
+\sem{\kw{qcall}(p,x,y)}(\singcqo) &=  \bigl\langle\sigma,\ V\,\rho\,V^{\dagger}\bigr\rangle,
+\qquad V = U^{x,y}_{[E(p)]_\sigma}
+\end{align*}
+Here $O$ is the oracle name in the call, and $E(O)$ is the qproc that the environment $E$ assigns to it, as in the classical call rule. $U^{x,y}$ is defined in Section~\ref{sec:qproc}.
+
+\section{Programs and probabilities}
+
+A program $c$ run from classical state $\sigma_0$ with quantum state $\rho\in\mathrm{D}(\mathcal X)$ starts from $\langle\sigma_0,\rho\rangle$ and produces $\sem{c}\bigl(\langle\sigma_0,\rho\rangle\bigr)$. For an event $E\subseteq\Sigma_V$, the probability that the final classical state lies in $E$ is
+\[
+\sum_{\sigma\in E}\Tr\Bigl[\sem{c}\bigl(\langle\sigma_0,\rho\rangle\bigr)(\sigma)\Bigr].
+\]
+
+\section{Adequacy with the operational semantics (to be proved)}
+
+For every command $c$, classical state $\sigma$ and operator $A\in\mathrm{Pos}(\mathcal X)$,
+\[
+\sem{c}\bigl(\langle\sigma,A\rangle\bigr)=\sum_{D}\langle\tau_D,B_D\rangle ,
+\]
+where $D$ ranges over the terminating derivations of $(c,\langle\sigma,A\rangle,[])$, and each $D$ ends in $(\kw{skip},\langle\tau_D,B_D\rangle,[])$. The weights of the sampling and instrument rules are already in the operator $B_D$. The proof is by induction on derivations.
+
+\section{CQ-coupling}
+
+For a set $V$ of classical variables, let $V_1$ and $V_2$ be the set of variables from $V$ with tag 1 or 2, respectively. Then, a product cq-state is a function $\cqcoup : \Sigma_{\times}  \xrightarrow[]{} \pos{\mathcal{X}_1 \otimes \mathcal{X}_2}$, where $\Sigma_{\times} = \Sigma_{1} \times \Sigma_{2}$. 
+
+For any product cq-state $\Omega_x$,, its marginal functions $\pi_1$ and $\pi_2$ are defined as follows:
+
+\[
+\begin{aligned}
+\forall  \sigma_1, \pi_1(\cqcoup)(\sigma_1) = \sum_{\sigma_2} \Tr_{\mathcal{X}_2}[\cqcoup(\sigma_1, \sigma_2)] \\
+\forall  \sigma_2, \pi_1(\cqcoup)(\sigma_2) = \sum_{\sigma_1} \Tr_{\mathcal{X}_1}[\cqcoup(\sigma_1, \sigma_2)]
+\end{aligned}
+\]
+
+We say that $\cqcoup$ is a cq-coupling of cq-states $\Omega_1$ and $\Omega_2$ if $\pi_i(\cqcoup) = \Omega_i$ for $i=1,2$.
+
+\section{Satisfaction relation and validity of judgements}
+\begin{definition}[Global quantum equality]
+Let $\mathcal{X}$ be the state space of the quantum registers, and let $F$ be the swap on $\mathcal{X}\otimes\mathcal{X}$, i.e.\ $F(|u\rangle\otimes|v\rangle)=|v\rangle\otimes|u\rangle$. The projector onto the symmetric subspace is
+\[
+\mathrm{P}_{\mathrm{sym}} = \frac{\mathbb{I}+F}{2}.
+\]
+A state $\rho\in\pos{\mathcal{X}\otimes\mathcal{X}}$ satisfies $\qeq$, written $\rho\models\qeq$, iff $\supp{\rho}\subseteq\mathrm{P}_{\mathrm{sym}}$. Equivalently, $\mathrm{P}_{\mathrm{sym}}\,\rho=\rho$.
+\end{definition}
+
+\begin{definition}[Satisfaction relation]
+For any singleton product cq-state $\langle\sigma_X,\rho_X\rangle$ and relational assertion $\Phi$, the satisfaction relation $\langle\sigma_X,\rho_X\rangle\models\Phi$ is defined by induction on $\Phi$:
+\begin{align*}
+\langle\sigma_X,\rho_X\rangle &\models p
+  \quad\text{(classical atomic formulas)}
+  &&\iff \sigma_X\models p \\
+\langle\sigma_X,\rho_X\rangle &\models (=_{\mathsf Q})
+  \quad\text{(global quantum equality)}
+  &&\iff \rho_X\models(=_{\mathsf Q}),\ \text{i.e.}\ \lceil\rho_X\rceil\subseteq\mathrm{P}_{\mathrm{sym}} \\
+\langle\sigma_X,\rho_X\rangle &\models \bot
+  &&\iff \text{never} \\
+\langle\sigma_X,\rho_X\rangle &\models \top
+  &&\iff \text{always} \\
+\langle\sigma_X,\rho_X\rangle &\models \Phi_1\land\Phi_2
+  &&\iff \langle\sigma_X,\rho_X\rangle\models\Phi_1 \text{ and } \langle\sigma_X,\rho_X\rangle\models\Phi_2 \\
+\langle\sigma_X,\rho_X\rangle &\models \Phi_1\lor\Phi_2
+  &&\iff \langle\sigma_X,\rho_X\rangle\models\Phi_1 \text{ or } \langle\sigma_X,\rho_X\rangle\models\Phi_2 \\
+\langle\sigma_X,\rho_X\rangle &\models \Phi_1\Rightarrow\Phi_2
+  &&\iff \text{if } \langle\sigma_X,\rho_X\rangle\models\Phi_1 \text{ then } \langle\sigma_X,\rho_X\rangle\models\Phi_2 \\
+\langle\sigma_X,\rho_X\rangle &\models \forall x.\,\Phi
+  &&\iff \forall t.\ \langle\sigma_X[t/x],\rho_X\rangle\models\Phi \\
+\langle\sigma_X,\rho_X\rangle &\models \exists x.\,\Phi
+  &&\iff \exists t.\ \langle\sigma_X[t/x],\rho_X\rangle\models\Phi
+\end{align*}
+We then generalize to a general product cq-state $\Delta_X$:
+\[
+\Omega_X\models\Phi \iff \forall\sigma_X\in\lceil\Omega_X\rceil.\ \langle\sigma_X,\Omega_X(\sigma_X)\rangle\models\Phi .
+\]
+
+For cq-states $\Omega_1$ and $\Omega_2$, we say $(\Omega_1, \Omega_2) \valmarg \Phi$ if there exists a product cq-state $\cqcoup$ such that $\cqcoup \models \Phi$ and $\cqcoup$ is a cq-coupling of $\Omega_1$ and $\Omega_2$
+
+\end{definition}
+
+\begin{theorem}[Linearity of satisfaction] If there is a set a product cq-states $\cqcoup{_1}, ..., \cqcoup{_n} \models \Phi$,
+then $\sum_{i \in [n]} \cqcoup{_i} \models \Phi$.
+    
+\end{theorem}
+
+\begin{definition}[Validity of judgement] Judgment $\models c_1 \sim c_2 : \Phi \Rightarrow \Psi$ is valid, iff for any two initial singleton cq-states $\singcqi$ for $c_1$ and $\singcqii$ for $c_2$ such that $(\singcq{\sigma_1}{\rho_1 },\singcq{\sigma_2}{\rho_2}) \valmarg \Phi$, then we have that $(\Omega_1,\Omega_2)\valmarg \Psi$, where $\Omega_i = \sem{c_i} \singcq{\sigma_i}{\rho_i}$, for $i=1,2$.
+    
+\end{definition}
+
+\begin{theorem}[Alternative definition of validity] Judgment $\models c_1 \sim c_2 : \Phi \Rightarrow \Psi$ is valid, iff for any two initial cq-states $\Omega'_1$ for $c_1$ and $\Omega'_2$ for $c_2$ such that $(\Omega'_1,\Omega'_2) \valmarg \Phi$, then we have that $(\Omega_1,\Omega_2)\valmarg \Psi$, where $\Omega_i = \sem{c_i} \Omega'_i$, for $i=1,2$
+
+\end{theorem}
+
+
+\section{Inference rules}
+\subsection{Classical commands}
+
+\[
+\inferrule*[right=Skip]
+  { }
+  {\vdash \kw{skip} \sim \kw{skip} : \Psi \Rightarrow \Psi}
+\]
+
+\[
+\inferrule*[right=Seq]
+  {\vdash c_1 \sim c_2 : \Phi \Rightarrow \Theta \and
+   \vdash c_1' \sim c_2' : \Theta \Rightarrow \Psi}
+  {\vdash c_1;\,c_1' \sim c_2;\,c_2' : \Phi \Rightarrow \Psi}
+\]
+
+\[
+\inferrule*[right=Assn]
+  { }
+  {\vdash \bar x_1 \leftarrow e_1 \sim 10\bar x_2 \leftarrow e_2 :
+   \Psi[e_1\langle 1\rangle/\bar x_1\langle 1\rangle][e_2\langle 2\rangle/\bar x_2\langle 2\rangle] \Rightarrow \Psi}
+\]
+
+% Rand: transcribed from the image. The relation Theta in the first premise is
+% a reading of the image: mu_1 [Theta] mu_2 means some coupling of mu_1 and mu_2
+% is supported on Theta.
+\[
+\inferrule*[right=Rand]
+  {\forall \sigma_1,\sigma_2.\ [\Phi]_{\sigma_1,\sigma_2} \Rightarrow
+     \sem{e_1}_{\sigma_1}\ [\Theta]\ \sem{e_2}_{\sigma_2} \and
+   \Phi \Rightarrow \forall v_1 \in T_1,\ v_2 \in T_2.\
+     v_1\ [\Theta]\ v_2 \Rightarrow \Psi[v_1/\bar x_1\langle 1\rangle][v_2/\bar x_2\langle 2\rangle]}
+  {\vdash \bar x_1 \xleftarrow{\$} e_1 \sim \bar x_2 \xleftarrow{\$} e_2 : \Phi \Rightarrow \Psi}
+\]
+
+\[
+\inferrule*[right=Cond]
+  {\Phi \Rightarrow e_1\langle 1\rangle = e_2\langle 2\rangle \and
+   \vdash c_1 \sim c_2 : \Phi \wedge e_1\langle 1\rangle \Rightarrow \Psi \and
+   \vdash d_1 \sim d_2 : \Phi \wedge \neg e_1\langle 1\rangle \Rightarrow \Psi}
+  {\vdash \kw{if}\ e_1\ \kw{then}\ c_1\ \kw{else}\ d_1 \sim
+     \kw{if}\ e_2\ \kw{then}\ c_2\ \kw{else}\ d_2 : \Phi \Rightarrow \Psi}
+\]
+
+\[
+\inferrule*[right=While]
+  {\Theta \Rightarrow e_1\langle 1\rangle = e_2\langle 2\rangle \and
+   \vdash c_1 \sim c_2 : \Theta \wedge e_1\langle 1\rangle \Rightarrow \Theta}
+  {\vdash \kw{while}\ e_1\ \kw{do}\ c_1 \sim \kw{while}\ e_2\ \kw{do}\ c_2 :
+     \Theta \Rightarrow \Theta \wedge \neg e_1\langle 1\rangle}
+\]
+
+\subsection{Procedure calls}
+
+% Adapted from the image's QCall rule, for regular procedures (not qprocs). The
+% body c_P may contain the adversary call, the one quantum instruction. The quantum
+% state is global, as in the call clause of the semantics, so there are no
+% quantum-register arguments.
+\[
+\inferrule*[right=Call]
+  {\Phi \Rightarrow \Phi'[\bar e_1\langle 1\rangle/\bar x_{P_1}\langle 1\rangle]
+                              [\bar e_2\langle 2\rangle/\bar x_{P_2}\langle 2\rangle] \and
+   \vdash c_{P_1} \sim c_{P_2} : \Phi' \Rightarrow
+     \Psi[r_{P_1}\langle 1\rangle/\bar x_1\langle 1\rangle][r_{P_2}\langle 2\rangle/\bar x_2\langle 2\rangle]}
+  {\vdash \bar x_1 \leftarrow P_1(\bar e_1) \sim \bar x_2 \leftarrow P_2(\bar e_2) : \Phi \Rightarrow \Psi}
+\]
+
+\subsection{Quantum commands}
+
+For a qproc $p$ and an environment $E$, $[E(p)]$ is the function of Section~\ref{sec:qproc}: $[E(p)]_\sigma(\bar a)$ is the value of the return expression of $E(p)$, computed from the arguments $\bar a$ and the global memory $\sigma.\mathrm{glob}$. By the induced classical function theorem this is a classical function of $\bar a$ and $\sigma.\mathrm{glob}$, so it can appear in a relational assertion.
+
+\[
+\inferrule*[right=QCall]
+  {\Psi \Rightarrow \forall \bar a.\ [E_1(p)](\bar a)\langle 1\rangle = [E_2(p)](\bar a)\langle 2\rangle \and
+   \kw{qcall}(p,\kw{X},\kw{Y})\ \text{is well-typed under $E_1$ and $E_2$}}
+  {\vdash \kw{qcall}(p,\kw{X},\kw{Y}) \sim \kw{qcall}(p,\kw{X},\kw{Y}) : \Psi \Rightarrow \Psi}
+\]
+
+% New rule for qcomputation, read as the quantum instrument
+% \bar x <- qcomputation(Phi). The postcondition keeps only classical facts.
+\[
+\inferrule*[right=QComp]
+  {\mathrm{pos}_{(=_Q)}(\Psi) \and
+   \bar x_1\langle 1\rangle,\ \bar x_2\langle 2\rangle \notin \mathrm{fv}(\Psi) \and
+   [\Psi]_{\sigma_1,\sigma_2} \Rightarrow \sem{e_1}_{\sigma_1}\langle 1\rangle = \sem{e_2}_{\sigma_2}\langle 2\rangle}
+  {\vdash \bar x_1 \leftarrow \kw{qcomputation}(e_1) \sim
+     \bar x_2 \leftarrow \kw{qcomputation}(e_2) :
+     \Psi \Rightarrow \Psi \wedge \bar x_1\langle 1\rangle = \bar x_2\langle 2\rangle}
+\]
+
+
+\subsection{Structural rules}
+
+\[
+\inferrule*[right=False]
+  { }
+  {\vdash c_1 \sim c_2 : \bot \Rightarrow \Phi}
+\]
+
+\[
+\inferrule*[right=True]
+  {\astp{c_1} \and \astp{c_2}}
+  {\vdash c_1 \sim c_2 : \top \Rightarrow \top}
+\]
+
+\[
+\inferrule*[right=Conseq]
+  {\vdash c_1 \sim c_2 : \Phi' \Rightarrow \Psi' \and
+   \Phi \Ent \Phi' \and
+   \Psi' \Ent \Psi}
+  {\vdash c_1 \sim c_2 : \Phi \Rightarrow \Psi}
+\]
+
+\[
+\inferrule*[right=Disj]
+  {\vdash c_1 \sim c_2 : \Phi \Rightarrow \Psi \and
+   \vdash c_1 \sim c_2 : \Phi' \Rightarrow \Psi'}
+  {\vdash c_1 \sim c_2 : \Phi \vee \Phi' \Rightarrow \Psi \vee \Psi'}
+\]
+
+\[
+\inferrule*[right=Case]
+  {\vdash c_1 \sim c_2 : \Phi \wedge e \Rightarrow \Psi \and
+   \vdash c_1 \sim c_2 : \Phi \wedge \neg e \Rightarrow \Psi}
+  {\vdash c_1 \sim c_2 : \Phi \Rightarrow \Psi}
+\]
+
+\[
+\inferrule*[right=Weak]
+  {\models c_1 \sim c_2 : \Phi \Rightarrow \Psi}
+  {\vdash c_1 \sim c_2 : \Phi \Rightarrow \Psi}
+\]
+
+\[
+\inferrule*[right=Struct]
+  {\vdash c_1 \sim c_2 : \Phi \Rightarrow \Psi \and
+   \Phi \models c_1 \equiv c_1' \and
+   \Phi \models c_2 \equiv c_2'}
+  {\vdash c_1' \sim c_2' : \Phi \Rightarrow \Psi}
+\]
+
+% \vdash c \equiv c abbreviates \vdash c \sim c : eqmem_{c,c} \Rightarrow eqmem_{c,c},
+% where eqmem_{c,c} = eqcmem(Var(c)) \wedge \qeq.
+\[
+\inferrule*[right=Refl]
+  { }
+  {\vdash c \equiv c}
+\]
+
+\[
+\inferrule*[right=PTrans]
+  {\vdash c_1 \sim c : \Phi_1 \Rightarrow \Psi_1 \and
+   \vdash c \sim c_2 : \Phi_2 \Rightarrow \Psi_2 \and
+   \cls(\Phi_1) \and \cls(\Phi_2) \and \cls(\Psi_1) \and \cls(\Psi_2)}
+  {\vdash c_1 \sim c_2 : \Phi_1 \circ \Phi_2 \Rightarrow \Psi_1 \circ \Psi_2}
+\]
+
+\[
+\inferrule*[right=PFrame]
+  {\vdash c_1 \sim c_2 : \Phi \Rightarrow \Psi \and
+   \cls(\Theta) \and
+   \free{\Theta} \cap (\MV{c_1}\langle 1\rangle \cup \MV{c_2}\langle 2\rangle) = \emptyset}
+  {\vdash c_1 \sim c_2 : \Phi \wedge \Theta \Rightarrow \Psi \wedge \Theta}
+\]
+
+\[
+\inferrule*[right=QFrame]
+  {\vdash c_1 \sim c_2 : \Phi \Rightarrow \Psi \and
+   c_1 \text{ and } c_2 \text{ contain no } \kw{qcomputation} \text{ or } \kw{qcall} \and
+   \free{\Theta} \cap (\MV{c_1}\langle 1\rangle \cup \MV{c_2}\langle 2\rangle) = \emptyset}
+  {\vdash c_1 \sim c_2 : \Phi \wedge \Theta \Rightarrow \Psi \wedge \Theta}
+\]
+Such commands leave the quantum state unchanged, so $\Theta$ may contain $\qeq$.
+
+% The figure writes this as "\Phi \vdash"; it is a semantic equivalence, so \models is used.
+\[
+\inferrule*[right=While-Split]
+  { }
+  {\Phi \models \kw{while}\ e\ \kw{do}\ c \equiv
+     \kw{while}\ e \wedge e'\ \kw{do}\ c;\ \kw{while}\ e\ \kw{do}\ c}
+\]
+\subsection{One-sided rules}
+
+\[
+\inferrule*[right=CondL]
+  {\vdash c_1 \sim d : \Phi \wedge e\langle 1\rangle \Rightarrow \Psi \and
+   \vdash c_2 \sim d : \Phi \wedge \neg e\langle 1\rangle \Rightarrow \Psi}
+  {\vdash \kw{if}\ e\ \kw{then}\ c_1\ \kw{else}\ c_2 \sim d : \Phi \Rightarrow \Psi}
+\]
+
+\[
+\inferrule*[right=CondR]
+  {\vdash c \sim d_1 : \Phi \wedge e\langle 2\rangle \Rightarrow \Psi \and
+   \vdash c \sim d_2 : \Phi \wedge \neg e\langle 2\rangle \Rightarrow \Psi}
+  {\vdash c \sim \kw{if}\ e\ \kw{then}\ d_1\ \kw{else}\ d_2 : \Phi \Rightarrow \Psi}
+\]
+
+\[
+\inferrule*[right=WhileL]
+  {\vdash c \sim \kw{skip} : \Phi \wedge e\langle 1\rangle \Rightarrow \Phi}
+  {\vdash \kw{while}\ e\ \kw{do}\ c \sim \kw{skip} : \Phi \Rightarrow \Phi \wedge \neg e\langle 1\rangle}
+\]
+
+\[
+\inferrule*[right=WhileR]
+  {\vdash \kw{skip} \sim c : \Phi \wedge e\langle 2\rangle \Rightarrow \Phi}
+  {\vdash \kw{skip} \sim \kw{while}\ e\ \kw{do}\ c : \Phi \Rightarrow \Phi \wedge \neg e\langle 2\rangle}
+\]
+
+
+
+\subsection{Adversary rules}
+
+An adversary body $c'_{\mathcal A}$ is a command of the adversary grammar. It reaches oracles by classical calls $y\leftarrow O(z)$ to classical oracles, and by quantum calls $\kw{qcall}(p,\mathbf X,\mathbf Y)$ to qprocs. Let $\mathcal O$ be the set of classical procedures and adversaries that the body calls, which are its oracles, and $\mathcal Q$ the set of qproc names that it calls by $\kw{qcall}$.
+
+The rules compare two runs of the same body, in two environments $E_1$ and $E_2$ that may assign different oracles. For $O\in\mathcal O$ and $p\in\mathcal Q$ write
+\[
+O_i\defeq E_i(O),\qquad p_i\defeq E_i(p)\qquad(i=1,2).
+\]
+\begin{definition}[Equality of classical variables]
+For a set of classical variables $X$, the relational assertion $\eqcmem{X}$ holds when every variable in $X$ has the same value in both runs:
+\[
+\eqcmem{X} \defeq \bigwedge_{x \in X} \sigma(x)\langle 1\rangle = \sigma(x)\langle 2\rangle .
+\]
+In particular, $\eqcmem{\emptyset} = \top$.
+\end{definition}
+
+\begin{definition}[Modified variables]
+For a command $\mathbf c$, $\MV{\mathbf c}$ is the set of classical variables that $\mathbf c$ assigns directly. These are the targets of assignments $\mathbf x\leftarrow e$, of samplings $\mathbf x\xleftarrow{\$} d$, of $\mathbf x\leftarrow\kw{qcomputation}(e)$, and the result variables $\mathbf x$ of calls $\mathbf x\leftarrow P(\bar e)$ and queries $\mathbf y\leftarrow O(z)$. It is defined recursively by
+\[
+\MV{\kw{skip}}=\MV{\kw{qcall}(p,\mathbf X,\mathbf Y)}=\emptyset,\qquad
+\MV{\mathbf c;\,\mathbf d}=\MV{\mathbf c}\cup\MV{\mathbf d},
+\]
+\[
+\MV{\kw{if}\ e\ \kw{then}\ \mathbf c\ \kw{else}\ \mathbf d}=\MV{\mathbf c}\cup\MV{\mathbf d},\qquad
+\MV{\kw{while}\ e\ \kw{do}\ \mathbf c}=\MV{\mathbf c}.
+\]
+Writes performed inside a callee are not included, because callees are opaque and their effects are covered by the premises.
+\end{definition}
+
+\begin{definition}[Locally modified variables]
+For the adversary $\mathcal A$ with body $c_{\mathcal A}$, $\LMV(\mathcal A)\defeq\MV{c_{\mathcal A}}$. It is the set of classical variables that the body itself assigns, including its own locals and any globals it writes directly. Variables written only inside callees are not in $\LMV(\mathcal A)$.
+\end{definition}
+
+Let $G$ be the global classical variables and $L_{\mathcal A}$ the local classical variables of $\mathcal A$, including its formal parameters $\bar a$. Let $S\defeq(G\cup L_{\mathcal A})\setminus\{x_1,x_2\}$, and let
+\[
+\eqmem\defeq\eqcmem{S}\wedge\qeq,\qquad \Theta\defeq\Psi\wedge\eqmem .
+\]
+
+The invariant $\Psi$ mentions only globals, $\free{\Psi}\subseteq G$. The caller's own locals are outside the invariant; the remark on caller locals below explains how they are framed.
+
+\paragraph{Body condition $\mathrm{Ad}(\mathcal A)$.} Let $\mathcal O$ be the set of classical procedures and adversaries that the body calls directly, and $\mathcal Q$ the set of qprocs that it calls by $\kw{qcall}$. Their implementations are opaque: they may differ in $E_1$ and $E_2$, and they enter only through the premises (P1)--(P3) and (Q). The body is lossless: $\astp{c_{\mathcal A}}$.
+
+\[
+\dfrac{\begin{array}{@{}l@{}}
+     \forall O \in \mathcal O.\ \vdash y \leftarrow O_1(z) \sim y \leftarrow O_2(z) :\\
+     \quad\quad \Theta \wedge z\langle 1\rangle = z\langle 2\rangle \Rightarrow \Theta \wedge y\langle 1\rangle = y\langle 2\rangle\\[4pt]
+     \text{(Q)}\quad \forall p \in \mathcal Q.\ \Theta \Rightarrow \forall \bar a.\ [p_1](\bar a)\langle 1\rangle = [p_2](\bar a)\langle 2\rangle\\[4pt]
+     \free{\Psi}\subseteq G \quad \LMV(\mathcal A) \cap \free{\Psi} = \emptyset \quad \mathrm{Ad}(\mathcal A)
+   \end{array}}
+  {\vdash x_1 \leftarrow \mathcal A(e_1) \sim x_2 \leftarrow \mathcal A(e_2) :
+     e_1\langle 1\rangle = e_2\langle 2\rangle \wedge \Theta \Rightarrow
+     x\langle 1\rangle = x\langle 2\rangle \wedge \Theta}
+\qquad \text{[QAdv]}
+\]
+
+\[
+\dfrac{\begin{array}{@{}l@{}}
+     \text{(P1)}\quad \forall O \in \mathcal O.\ \vdash y \leftarrow O_1(z) \sim y \leftarrow O_2(z) :\\
+     \quad\quad \Theta \wedge z\langle 1\rangle = z\langle 2\rangle \wedge \neg\beta \Rightarrow
+     (\Theta \wedge y\langle 1\rangle = y\langle 2\rangle) \vee \beta\\[4pt]
+     \text{(P2)}\quad \forall O \in \mathcal O.\ \vdash y \leftarrow O_1(z) \sim \kw{skip} : \beta \Rightarrow \beta\\[4pt]
+     \text{(P3)}\quad \forall O \in \mathcal O.\ \vdash \kw{skip} \sim y \leftarrow O_2(z) : \beta \Rightarrow \beta\\[4pt]
+     \text{(Q)}\quad \forall p \in \mathcal Q.\ \Theta \Rightarrow \forall \bar a.\ [p_1](\bar a)\langle 1\rangle = [p_2](\bar a)\langle 2\rangle\\[4pt]
+     \cls(\beta) \quad \free{\Psi}\cup\free{\beta}\subseteq G \quad \LMV(\mathcal A) \cap (\free{\Psi} \cup \free{\beta}) = \emptyset \quad \mathrm{Ad}(\mathcal A)
+   \end{array}}
+  {\vdash x_1 \leftarrow \mathcal A(e_1) \sim x_2 \leftarrow \mathcal A(e_2) :
+     e_1\langle 1\rangle = e_2\langle 2\rangle \wedge \Theta \Rightarrow
+     \big(x\langle 1\rangle = x\langle 2\rangle \wedge \Theta\big) \vee \beta}
+\qquad \text{[QAdv-Bad]}
+\]
+
+\section{Proofs}
+
+\begin{theorem}[Soundness of inference rules] 
+If $\vdash c_1 \sim c_2 : \Phi \Rightarrow \Psi$, then $\models c_1 \sim c_2 : \Phi \Rightarrow \Psi$.
+\end{theorem}
+\begin{proof}
+
+
+  (Note : Most proofs are identical to the ones in the EasyPQC paper, they are not explicitly shown here at this point.)
+\begin{itemize}
+    \item $[\TirName{Skip}]$ Trivial.
+    
+    \item $[\TirName{Seq}]$ Let $\singcqi$ and $\singcqii$ be such that $(\singcqi,\singcqii) \valmarg \Phi$, i.e. there exists a cq-coupling $\singcq{(\sigma_1,\sigma_2)}{\rho} \models \Phi$. Then, by the hypothesis, there exists $\cqcoup$ that is a cq-coupling of $\sem{c_1}\singcqi$ and $\sem{c_2}\singcqii$ such that $\cqcoup \models \Theta$. Furthermore, by the hypothesis,
+    and since $\sem{c_i;c'_i} = \sem{c'_i}\sem{c_i}$, there exists $\cqcoup'$ that is a cq-coupling of $\sem{c_1;c'_1}\singcqi$ and $\sem{c_2;c'_2}\singcqii$ such that $\cqcoup' \models \Psi$.
+    
+    \item $[\TirName{Assn}]$ Let $\singcqi$ and $\singcqii$ be such that $(\singcqi,\singcqii) \valmarg \Psi[e_1\langle 1\rangle/\bar x_1\langle 1\rangle][e_2\langle 2\rangle/\bar x_2\langle 2\rangle]$, i.e. there exists a cq-coupling $\singcq{(\sigma_1,\sigma_2)}{\rho} \models \Phi$. By the denotational semantics of assignment, we have 
+    \[
+    \begin{aligned}
+      &  \sem{x_1 \xleftarrow[]{} e_1}(\singcqi) = (\sigma_1[\sem{e_1}_{\sigma}/x_1 ], \rho_1 ) \\
+      &  \sem{x_2 \xleftarrow[]{} e_2}(\singcqii) = (\sigma_2[\sem{e_2}_{\sigma}/x_2 ], \rho_2 ).
+    \end{aligned}
+    \]
+    We define $\cqcoup = \singcq{(\sigma_1[\sem{e_1}_{\sigma}/x_1], \sigma_2[\sem{e_2}_{\sigma}/x_2])}{\rho}$ . We have, by the premise, $\singcq{(\sigma_1[\sem{e_1}_{\sigma}/x_1], \sigma_2[\sem{e_2}_{\sigma}/x_2])}{\rho} \models \Psi$
+
+    \item $[\TirName{QCall}]$ Let $\singcqi$ and $\singcqii$ be such that $(\singcqi,\singcqii) \valmarg \Psi$, i.e. there is a singleton cq-coupling $\singcq{(\sigma_1,\sigma_2)}{\rho} \models \Psi$. (The general case follows by linearity of validity.) By the premise, $[E_1(p)]_{\sigma_1}(\bar a) = [E_2(p)]_{\sigma_2}(\bar a)$ for every $\bar a$, so the two unitaries coincide: $U^{x,y}_{[E_1(p)]_{\sigma_1}} = U^{x,y}_{[E_2(p)]_{\sigma_2}} =: V$, because a unitary depends only on this function on the basis of the registers. By the denotational semantics the outputs are
+    \[
+    \sem{\kw{qcall}(p,\kw{X},\kw{Y})}\singcqi = \singcq{\sigma_1}{V\rho_1V^\dagger},
+    \qquad
+    \sem{\kw{qcall}(p,\kw{X},\kw{Y})}\singcqii = \singcq{\sigma_2}{V\rho_2V^\dagger}.
+    \]
+    Take the singleton $\singcq{(\sigma_1,\sigma_2)}{(V\otimes V)\rho(V\otimes V)^\dagger}$. Since $V$ is unitary, its marginals are $V\rho_1V^\dagger$ and $V\rho_2V^\dagger$, so it is a cq-coupling of the two outputs. The classical memories are unchanged, so the classical part of $\Psi$ holds. Since $V\otimes V$ commutes with the swap $F$, it commutes with $P_{\mathrm{sym}}=(I+F)/2$. So $\rho\models(=_{\mathsf Q})$ implies $(V\otimes V)\rho(V\otimes V)^\dagger\models(=_{\mathsf Q})$, and the coupling satisfies $\Psi$.
+
+    \item $[\TirName{Qcomp}]$ Let $\singcqi$ and $\singcqii$ be such that $(\singcqi,\singcqii) \valmarg \Phi$, i.e. there exists a cq-coupling $\singcq{(\sigma_1,\sigma_2)}{\rho_{\times}} \models \Phi$. By the denotational semantics:
+    \[
+    \begin{aligned}
+    \sem{\bar x_1 \leftarrow e_1}(\singcqi) &=  \sum_i \bigl\langle\sigma_1\{i/\bar x_1\},\ \Phi_{1i}(\rho_1)\bigr\rangle \qquad \Phi_1 = \sem{e}_1\\     
+    \sem{\bar x_2 \leftarrow e_2}(\singcqii) &=  \sum_i \bigl\langle\sigma_2\{i/\bar x_2\},\ \Phi_{2i}(\rho_2)\bigr\rangle \qquad \Phi_2 = \sem{e}_2
+    \end{aligned}
+    \]
+    By the hypothesis, $\Phi^\sigma_{1i} = \Phi^\sigma_{2i} := \Phi_{i}$. Consider the spectral decomposition $\Phi_i(\rho) = \sum_j \lambda_{ij} w_{ij}w_{ij}^*$, with the $w_{ij}$ forming an orthonormal basis. Consider the product cq-state $ \cqcoup = \sum_i \singcq{(\sigma_1\{i/\bar x_1\},\sigma_2\{i/\bar x_2\})}{\delta_i}$, where $\delta_i = \sum_j \lambda_{ij} (w_{ij}^{\otimes2})(w_{ij}^{\otimes 2})^*$. It is a valid cq-state: each of the $\lambda_{ij}$ is nonnegative since $\Phi_i(\rho) \in \pos{\mathcal{X}}$, as $\Phi_i$ is a completely positive map. Thus, $\delta_i \in \pos{X}$. We also have that $\cqcoup$ is a cq-coupling of the output cq-states. Finally, $\rho_{\times} \models \quanteq$ iff $\forall i, \delta_i \models \quanteq$. 
+    \item $[\TirName{QAdv-Bad / QAdv}]$
+
+
+\paragraph{Setting}
+
+Let $P\defeq\mathrm{body}_{\mathcal A}$. Both runs execute $P$, and every judgment below is taken in the pair of environments $(E_1,E_2)$. The hypotheses are those of [QAdv-Bad], and the goal is the judgment in that rule. The definitions of $S$, $\eqmem$, $\Theta$, $O_i$ and $p_i$ are those of the adversary rules.
+
+\paragraph{Conventions.}
+\begin{itemize}
+\item[(C1)] $s$ ranges over the subcommands of $c_{\mathcal A}$, including $c_{\mathcal A}$.
+\item[(C2)] A call $y\leftarrow O(z)$ with $O\in\mathcal O$ is a query. The left copy calls $O_1$ and the right copy calls $O_2$. Its effect is given only by (P1)--(P3), so no frame is used for it.
+\item[(C3)] A quantum call $\kw{qcall}(p,\mathbf X,\mathbf Y)$ writes only the registers $\mathbf X,\mathbf Y$ and leaves the classical memory unchanged. Its two-sided effect is given by (Q) and [QCall].
+\item[(C4)] $\astp P$ implies $\astp s$ for every subcommand $s$, so [True] applies to basic subcommands.
+\item[(C5)] Every subcommand that is neither a query nor a $\kw{qcomputation}$ satisfies $\MV s\cap(\free\Psi\cup\free\beta)=\emptyset$. This holds because $\MV s\subseteq\LMV(\mathcal A)$.
+\item[(C6)] Every classical subcommand satisfies $\Var s\subseteq S$. The return expression $r$ and the parameters $\bar a$ of $\mathcal A$ are in $S$. Since $\free{\Psi}\cup\free{\beta}\subseteq G$, the formulas $\Psi$ and $\beta$ mention neither $x_1,x_2$ nor $\bar a$.
+\item[(C7)] In $\mathbf x\leftarrow\kw{qcomputation}(e)$ the targets $\mathbf x$ do not occur in $\fv(e)$.
+\item[(C8)] On entry to the adversary, its locals $L_{\mathcal A}$ are reset to their defaults $\iota$, which are the same on both sides because the body is the same. Callees are opaque and need no such condition.
+\end{itemize}
+
+\paragraph{Proof}
+
+\begin{lemma}\label{lem:cls}
+Let $c$ be a classical command that contains no call, with $\Var c\subseteq S$ and $\MV c\cap(\free\Psi\cup\free\beta)=\emptyset$. Then
+(a) $\vdash c\sim c:\Theta\Rightarrow\Theta$, and
+(b) $\vdash c\sim\kw{skip}:\beta\Rightarrow\beta$ and $\vdash\kw{skip}\sim c:\beta\Rightarrow\beta$.
+\end{lemma}
+
+\begin{proof}
+(a) [Refl] gives $\vdash c\sim c:\eqcmem{\Var c}\wedge\qeq\Rightarrow\eqcmem{\Var c}\wedge\qeq$. The frame $\Psi\wedge\eqcmem{S\setminus\Var c}$ is disjoint from $\MV c$, and $c$ contains no quantum instruction, so [QFrame] gives the same statement with $\Theta$ on both sides, and [Conseq] finishes.
+(b) [True] gives $\vdash c\sim\kw{skip}:\top\Rightarrow\top$, using $\astp c$ from (C4). [PFrame] with the classical frame $\beta$ gives the claim, since $\MV c$ does not meet $\free\beta$. The mirror image is identical.
+\end{proof}
+
+\begin{lemma}\label{lem:one}
+For every subcommand $s$ as in (C1):
+(a) $\vdash s\sim\kw{skip}:\beta\Rightarrow\beta$, and (b) $\vdash\kw{skip}\sim s:\beta\Rightarrow\beta$.
+\end{lemma}
+
+\begin{proof}
+By induction on $s$. (b) is the mirror image of (a), using (P3), [CondR] and [WhileR] in place of (P2), [CondL] and [WhileL]. We prove (a).
+\begin{itemize}
+\item \emph{$s$ is a classical command without calls.} Lemma~\ref{lem:cls}(b).
+\item \emph{$s=y\leftarrow O(z)$ with $O\in\mathcal O$.} This is (P2) for the pair, with $O_1$ on the left.
+\item \emph{$s$ is a quantum call or a $\kw{qcomputation}$.} By (C3) and (C5), $\MV s$ contains no variable free in $\beta$. So [True], [PFrame] with the frame $\beta$, and [Conseq] apply.
+\item \emph{$s=s_1;s_2$.} By the induction hypothesis $\vdash s_i\sim\kw{skip}:\beta\Rightarrow\beta$ for $i=1,2$. [Seq] gives $\vdash s_1;s_2\sim\kw{skip};\kw{skip}:\beta\Rightarrow\beta$, and [Struct] gives the claim, since $\kw{skip};\kw{skip}$ and $\kw{skip}$ have the same semantics.
+\item \emph{$s=\kw{if}\ e\ \kw{then}\ s_1\ \kw{else}\ s_2$.} The induction hypothesis and [Conseq] give $\vdash s_1\sim\kw{skip}:\beta\wedge e\langle1\rangle\Rightarrow\beta$, and the same for $s_2$ with $\neg e\langle1\rangle$. [CondL] gives the claim.
+\item \emph{$s=\kw{while}\ e\ \kw{do}\ s_0$.} The induction hypothesis and [Conseq] give $\vdash s_0\sim\kw{skip}:\beta\wedge e\langle1\rangle\Rightarrow\beta$. [WhileL] and [Conseq] give the claim.
+\end{itemize}
+\end{proof}
+
+\begin{lemma}\label{lem:two}
+For every subcommand $s$ as in (C1), $\vdash s\sim s:\beta\Rightarrow\beta$.
+\end{lemma}
+
+\begin{proof}
+By Lemma~\ref{lem:one}, $\vdash s\sim\kw{skip}:\beta\Rightarrow\beta$ and $\vdash\kw{skip}\sim s:\beta\Rightarrow\beta$. [Seq] applied to these two, with middle program $\kw{skip}$, gives $\vdash s;\kw{skip}\sim\kw{skip};s:\beta\Rightarrow\beta$. Since $s;\kw{skip}$, $\kw{skip};s$ and $s$ have the same semantics, [Struct] gives $\vdash s\sim s:\beta\Rightarrow\beta$. The left copy of $s$ runs in $E_1$ and the right copy in $E_2$.
+\end{proof}
+
+\begin{lemma}\label{lem:inv}
+For every subcommand $s$ as in (C1), $\vdash s\sim s:\Theta\Rightarrow\Theta\vee\beta$.
+\end{lemma}
+
+\begin{proof}
+By induction on $s$.
+
+\emph{Case: $s$ is a classical command without calls.} Lemma~\ref{lem:cls}(a) and [Conseq] give $\vdash s\sim s:\Theta\Rightarrow\Theta\vee\beta$.
+
+\emph{Case: $s=y\leftarrow O(z)$ with $O\in\mathcal O$.} By (P1) for the pair $(O_1,O_2)$, $\vdash s\sim s:\Theta\wedge\neg\beta\Rightarrow\Theta\vee\beta$, using $\Theta\Ent z\langle1\rangle=z\langle2\rangle$ from $\eqcmem{S}$. By Lemma~\ref{lem:two}, $\vdash s\sim s:\beta\Rightarrow\beta$. [Disj] gives $\vdash s\sim s:(\Theta\wedge\neg\beta)\vee\beta\Rightarrow(\Theta\vee\beta)\vee\beta$, and [Conseq] gives the claim.
+
+\emph{Case: $s=\kw{qcall}(p,\mathbf X,\mathbf Y)$.} By (Q) for the pair $(p_1,p_2)$, the function premise of [QCall] holds with $\Psi:=\Theta$. So [QCall] gives $\vdash s\sim s:\Theta\Rightarrow\Theta$. The classical memory is unchanged by (C3).
+
+\emph{Case: $s=\mathbf x\leftarrow\kw{qcomputation}(e)$.} Let $\Theta_{\mathbf x}\defeq\Psi\wedge\eqcmem{S\setminus\mathbf x}\wedge\qeq$. The premises of [QComp] hold with $\Theta_{\mathbf x}$ as precondition. The relation $\qeq$ occurs only positively in it, $\mathbf x$ does not occur in it by (C6), and $\Theta_{\mathbf x}\Ent\sem{e}\langle1\rangle=\sem{e}\langle2\rangle_i$ because $\Phi$ reads only variables in $S\setminus\mathbf x$ (C7), whose values agree under $\eqcmem{S\setminus\mathbf x}$. [QComp] gives $\vdash s\sim s:\Theta_{\mathbf x}\Rightarrow\Theta_{\mathbf x}\wedge\mathbf x\langle1\rangle=\mathbf x\langle2\rangle$. Since $\eqcmem{S}=\eqcmem{S\setminus\mathbf x}\wedge\mathbf x\langle1\rangle=\mathbf x\langle2\rangle$ and $\Theta\Ent\Theta_{\mathbf x}$, [Conseq] gives $\vdash s\sim s:\Theta\Rightarrow\Theta$.
+
+\emph{Case: $s = s_1;s_2$.} The induction hypothesis gives $\vdash s_1\sim s_1 : \Theta\Rightarrow\Theta\vee\beta$
+and $\vdash s_2\sim s_2 : \Theta\Rightarrow\Theta\vee\beta$. By Lemma~\ref{lem:two} and [Disj],
+$\vdash s_2\sim s_2 : \Theta\vee\beta \Rightarrow (\Theta\vee\beta)\vee\beta$, so by [Conseq]
+$\vdash s_2\sim s_2 : \Theta\vee\beta\Rightarrow\Theta\vee\beta$. [Seq] with this middle assertion gives
+$\vdash s\sim s : \Theta \Rightarrow \Theta\vee\beta$.
+
+\emph{Case: $s = \kw{if}\ e\ \kw{then}\ s_1\ \kw{else}\ s_2$.} Since $\free e\subseteq S$, $\Theta$ implies
+$e\langle1\rangle = e\langle2\rangle$. The induction hypothesis and [Conseq] give
+$\vdash s_1\sim s_1 : \Theta\wedge e\langle1\rangle\Rightarrow\Theta\vee\beta$ and
+$\vdash s_2\sim s_2 : \Theta\wedge\neg e\langle1\rangle\Rightarrow\Theta\vee\beta$. [Cond] with $\Phi=\Theta$ gives the claim.
+
+\emph{Case: $s = \kw{while}\ e\ \kw{do}\ s_0$.} Write $W \defeq s$ and $W' \defeq \kw{while}\ e\wedge\neg\beta\ \kw{do}\ s_0$.
+Let $M \defeq (\Theta\wedge\neg e\langle1\rangle)\vee\beta$.
+\begin{enumerate}
+\item $\vdash W'\sim W' : \Theta\vee\beta\Rightarrow M$.
+  \begin{itemize}
+  \item Guards: $\Theta\vee\beta \Ent (e\langle1\rangle\wedge\neg\beta) = (e\langle2\rangle\wedge\neg\beta)$. If $\beta$
+    holds both sides are false. If $\Theta\wedge\neg\beta$ holds, $\eqcmem S$ gives $e\langle1\rangle=e\langle2\rangle$.
+  \item Body: the induction hypothesis gives $\vdash s_0\sim s_0 : \Theta\Rightarrow\Theta\vee\beta$.
+    Under $(\Theta\vee\beta)\wedge(e\langle1\rangle\wedge\neg\beta)$ we have $\Theta$, so [Conseq]
+    gives $\vdash s_0\sim s_0 : (\Theta\vee\beta)\wedge(e\langle1\rangle\wedge\neg\beta)\Rightarrow\Theta\vee\beta$.
+  \item [While] with invariant $\Theta\vee\beta$ and guard $e\wedge\neg\beta$ gives
+    $\vdash W'\sim W' : \Theta\vee\beta\Rightarrow(\Theta\vee\beta)\wedge\neg(e\langle1\rangle\wedge\neg\beta)$.
+    The post-condition is equivalent to $M$: if $\beta$ holds it is $\top$, and if $\neg\beta$ holds it is
+    $\Theta\wedge\neg e\langle1\rangle$. [Conseq] gives the claim.
+  \end{itemize}
+\item $\vdash W\sim W : M \Rightarrow \Theta\vee\beta$. Split $M$ by [Disj].
+  \begin{itemize}
+  \item Let $\Phi \defeq \Theta\wedge\neg e\langle1\rangle$. Then $\Phi \Ent e\langle1\rangle=e\langle2\rangle$.
+    For the body, $\Phi\wedge e\langle1\rangle$ is $\bot$, so [False] gives
+    $\vdash s_0\sim s_0 : \Phi\wedge e\langle1\rangle\Rightarrow\Phi$. [While] gives
+    $\vdash W\sim W : \Phi\Rightarrow\Phi\wedge\neg e\langle1\rangle$, which is $\Phi$. [Conseq] gives
+    $\vdash W\sim W : \Phi\Rightarrow\Theta\vee\beta$.
+  \item By Lemma~\ref{lem:two}, $\vdash W\sim W : \beta\Rightarrow\beta$.
+  \item [Disj] and [Conseq] give $\vdash W\sim W : M\Rightarrow\Theta\vee\beta$.
+  \end{itemize}
+\item [Seq] on the two previous items (the post-condition $M$ of the first is the pre-condition of
+  the second) gives $\vdash W';W\sim W';W : \Theta\vee\beta\Rightarrow\Theta\vee\beta$.
+\item [While-Split] with $e' \defeq \neg\beta$ gives $\Theta\vee\beta \models W \equiv W';W$.
+  [Struct] transfers the statement to $\vdash W\sim W : \Theta\vee\beta\Rightarrow\Theta\vee\beta$.
+  [Conseq] gives the claim.
+\end{enumerate}
+
+\end{proof}
+
+The proofs of [QAdv-Bad] and [QAdv] are derivations. This section shows that their conclusions are valid, using the call clause of the denotational semantics and the soundness of the base rules. The call clause is defined only when the call graph reachable from the body is acyclic. We take this as a well-formedness condition on programs, not as a premise of the rule.
+
+\begin{theorem}[Soundness of the adversary rules]
+Let $c_{\mathcal A}$ be a concrete body satisfying $\mathrm{Ad}(\mathcal A)$, and suppose the premises of [QAdv-Bad] hold as valid judgments in $E_1$ and $E_2$. Then
+\[
+\models x_1\leftarrow\mathcal A(e_1)\sim x_2\leftarrow\mathcal A(e_2):\ e_1\langle1\rangle=e_2\langle2\rangle\wedge\Theta\Rightarrow\bigl(x\langle1\rangle=x\langle2\rangle\wedge\Theta\bigr)\vee\beta .
+\]
+The same holds for [QAdv] with $\beta=\bot$.
+\end{theorem}
+
+\begin{proof}
+By the linearity theorem it suffices to consider singleton inputs. Let $\langle\sigma_1,\rho_1\rangle$ and $\langle\sigma_2,\rho_2\rangle$ be singleton cq-states for the two calls, and let $\Delta_\times=\langle(\sigma_1,\sigma_2),\rho_\times\rangle$ be a product cq-state coupling them with $\Delta_\times\models e_1\langle1\rangle=e_2\langle2\rangle\wedge\Theta$. The caller memories $\sigma_1,\sigma_2$ are now fixed. For $i=1,2$ let
+\[
+m_i\defeq\enter{\mathcal A,\bar e_i}(\sigma_i),\qquad f_i\defeq\ret{\mathcal A,\mathbf x_i,\sigma_i}.
+\]
+The semantics is applied to each side separately:
+\[
+\Omega^{\rm in}_i=\langle m_i,\rho_i\rangle,\qquad
+\Omega^{\rm body}_i=\sem{c_{\mathcal A}}_{E_i}\bigl(\Omega^{\rm in}_i\bigr),\qquad
+\Omega_i=(f_i)_*\,\Omega^{\rm body}_i ,
+\]
+so that $\Omega_i=\sem{\mathbf x_i\leftarrow\mathcal A(\bar e_i)}\langle\sigma_i,\rho_i\rangle$.
+
+\emph{Entry.} The product $\langle(m_1,m_2),\rho_\times\rangle$ is a cq-coupling of $\Omega^{\rm in}_1$ and $\Omega^{\rm in}_2$, because the entry map $\mathrm{enter}$ keeps the quantum part. It satisfies $\Theta$: the arguments are equal by $e_1\langle1\rangle=e_2\langle2\rangle$, the locals $L_{\mathcal A}$ are reset to $\iota$ on both sides, the globals and $\Psi$ are unchanged, and $\qeq$ is unchanged. So $(\Omega^{\rm in}_1,\Omega^{\rm in}_2)\valmarg\Theta$.
+
+\emph{Body.} The judgment $\vdash c_{\mathcal A}\sim c_{\mathcal A}:\Theta\Rightarrow\Theta\vee\beta$ is derivable (Lemma~\ref{lem:inv}), so by soundness of the base rules it is valid. By the definition of validity, there is a product cq-coupling $\Delta_b$ of $\Omega^{\rm body}_1$ and $\Omega^{\rm body}_2$ with $\Delta_b\models\Theta\vee\beta$.
+
+\emph{Return.} Let $\Delta_{\rm out}=(f_1\times f_2)_*\Delta_b$, that is, $f_i$ is applied to the memories on side $i$. Its marginals are $(f_i)_*\Omega^{\rm body}_i=\Omega_i$, so $\Delta_{\rm out}$ is a cq-coupling of $\Omega_1$ and $\Omega_2$. We check that it satisfies $\Psi_c$ branchwise. Let $(\tau_1,\tau_2)$ be a branch of $\Delta_b$. If it satisfies $\Theta$, its globals are equal and $f_i$ keeps them. The return expression satisfies $r\in S$, so $\sem{r}_{\tau_1}=\sem{r}_{\tau_2}$ and $x\langle1\rangle=x\langle2\rangle$ holds after the return. The conjuncts of $\Theta$ on $L_{\mathcal A}$ concern the restored caller memory $\sigma_i.\mathrm{loc}$, whose values satisfy $\Theta$ because $\Delta_\times\models\Theta$. So the post-state satisfies $x\langle1\rangle=x\langle2\rangle\wedge\Theta$. If the branch satisfies $\beta$, then $\beta$ mentions only globals, which $f_i$ keeps, so $\beta$ holds after the return. Hence $\Delta_{\rm out}\models(x\langle1\rangle=x\langle2\rangle\wedge\Theta)\vee\beta$.
+
+So $(\Omega_1,\Omega_2)\valmarg\Psi_c$ for this singleton input, and the linearity theorem gives the general case. For [QAdv] take $\beta=\bot$.
+\end{proof}
+
+
+\end{itemize}
+
+\end{proof}
+
+\begin{remark}[Caller locals]
+A caller invariant $\Psi_{\rm loc}$ that mentions only the caller's locals, and not $x_1,x_2$, is preserved by the call, since the return map $\mathrm{ret}$ restores the caller's locals. It can be added to $\Phi$ and to $\Psi_c$ by [PFrame], because the call writes only $x$ and the globals that the body writes.
+\end{remark}
+
+\begin{remark}[Why the invariant mentions only globals]
+The entry step needs $\Phi\models\Theta$ on the entry state. The entry map $\mathrm{enter}$ resets the caller's locals, so a conjunct of $\Psi$ on a caller local would not hold on the entry state. The restriction $\free{\Psi}\cup\free{\beta}\subseteq G$ excludes such conjuncts.
+\end{remark}
+
+\section{Qbound}
+
+Gate notation. For an expression $\varepsilon$ and a map $\rho$ from program names to registers, the gate $z \mathrel{\oplus\!\!=} \varepsilon\,[\rho]$ reads the registers $\rho(\fv(\varepsilon))$, writes the register $z$, and acts on basis states as
+\[
+\lvert \dots, v_z, \dots\rangle \mapsto \lvert \dots, v_z \oplus \sem{\varepsilon}_\sigma, \dots\rangle,
+\qquad \sigma(x) = v_{\rho(x)} \ \text{for } x \in \fv(\varepsilon).
+\]
+$C_O(a;w)$ applies $U_O$ with argument register $a$ and target register $w$.
+
+Let $\mathrm{Fwd}(c,\kappa,\rho)$ be the function that, given a qproc body $c$, a control name $\kappa$ and a map $\rho$ from names to registers, returns a gate list and a new map $\rho'$. Qproc bodies have no loops, so no bound is needed here.
+
+$$
+\begin{aligned}
+\mathrm{Fwd}(\mathsf{skip},\,\kappa,\,\rho) &= ([\,],\ \rho) \\[4pt]
+\mathrm{Fwd}(x \leftarrow e,\,\kappa,\,\rho) &= \bigl([\,z \mathrel{\oplus\!\!=} (\kappa \wedge e)\,[\rho]\,],\ \rho[x \mapsto z]\bigr) \quad z\ \text{fresh} \\[4pt]
+\mathrm{Fwd}(y \leftarrow O(e),\,\kappa,\,\rho) &= \bigl([\,a \mathrel{\oplus\!\!=} (\kappa \wedge e)\,[\rho],\ C_O(a;w),\ z \mathrel{\oplus\!\!=} (\kappa \wedge \mathit{res})\,[\rho[\mathit{res}\mapsto w]]\,],\ \rho[y \mapsto z]\bigr) \\
+&\quad a,w,z\ \text{fresh};\ \mathit{res}\ \text{a fresh name} \\[4pt]
+\mathrm{Fwd}(y \leftarrow R(\bar e),\,\kappa,\,\rho) &= \bigl(\,[\,a_i \mathrel{\oplus\!\!=} (\kappa \wedge e_i)\,[\rho]\,]_{i} \mathbin{+\!\!+} g_R \mathbin{+\!\!+} [\,z \mathrel{\oplus\!\!=} (\kappa' \wedge r_R)\,[\rho_R]\,],\ \rho[y \mapsto z]\bigr) \\
+&\quad \text{where } (g_R,\rho_R) = \mathrm{Fwd}\bigl(c_R,\ \kappa',\ [\bar p \mapsto \bar a,\ \kappa' \mapsto \rho(\kappa)]\bigr),\quad R \neq O \\
+&\quad a_i,\ z\ \text{fresh};\ \kappa'\ \text{a fresh name bound to the caller's control register} \\[4pt]
+\mathrm{Fwd}(c;d,\kappa,\rho) &= (g_c \mathbin{+\!\!+} g_d,\ \rho'') \\
+&\quad \text{where } (g_c,\rho') = \mathrm{Fwd}(c,\kappa,\rho),\ (g_d,\rho'') = \mathrm{Fwd}(d,\kappa,\rho') \\[4pt]
+\mathrm{Fwd}(\mathsf{if}\ e\ \mathsf{then}\ c\ \mathsf{else}\ d,\,\kappa,\,\rho) &= \bigl([\,k_1 \mathrel{\oplus\!\!=} (\kappa \wedge e)\,[\rho],\ k_0 \mathrel{\oplus\!\!=} (\kappa \wedge \neg e)\,[\rho]\,] \mathbin{+\!\!+} g_c \mathbin{+\!\!+} g_d \mathbin{+\!\!+} M,\ \rho[x \mapsto m_x \ \text{for}\ x \in \mathit{asg}]\bigr) \\
+&\quad \text{where } (g_c,\rho_c) = \mathrm{Fwd}(c,\ b_1,\ \rho[b_1 \mapsto k_1]),\quad (g_d,\rho_d) = \mathrm{Fwd}(d,\ b_0,\ \rho[b_0 \mapsto k_0]) \\
+&\quad M = \bigl[\,m_x \mathrel{\oplus\!\!=} \mathrm{ite}\bigl(b_1,\ x_c,\ \mathrm{ite}(b_0,\ x_d,\ x_0)\bigr)\,[\rho_m]\,\bigr]_{x \in \mathit{asg}} \\
+&\quad \rho_m = \rho[b_1 \mapsto k_1,\ b_0 \mapsto k_0,\ x_c \mapsto \rho_c(x),\ x_d \mapsto \rho_d(x),\ x_0 \mapsto \rho(x)] \\
+&\quad k_1,\ k_0,\ m_x,\ x_c,\ x_d,\ x_0,\ b_1,\ b_0\ \text{fresh};\quad \mathit{asg} = \text{variables assigned in } c \text{ or } d
+\end{aligned}
+$$
+
+Top level, for compiling a qproc $O'$ with body $c_{O'}$, parameters $\bar x$, return expression $r$ and output register $y$:
+
+$$
+\begin{aligned}
+\mathrm{F} &= \bigl[\,\mathit{one} \mathrel{\oplus\!\!=} \mathsf{true}\,\bigr] \mathbin{+\!\!+} g \\
+&\quad \text{where } (g,\rho_F) = \mathrm{Fwd}\bigl(c_{O'},\ \mathit{one},\ [\bar x \mapsto \bar r_{\mathrm{in}},\ \mathit{one} \mapsto \mathit{one}]\bigr) \\[4pt]
+\mathrm{compile}(O',O) &= F \mathbin{+\!\!+} \bigl[\,y \mathrel{\oplus\!\!=} r\,[\rho_F]\,\bigr] \mathbin{+\!\!+} F^{-1}
+\end{aligned}
+$$
+
+\subsection{Bounded loops}
+
+Write $\kw{while}_{\le n}\ e\ \kw{do}\ \kw{c}$ for a loop with declared bound $n \in \mathbb N$. It has the same typing rule and the same semantics as $\kw{while}\ e\ \kw{do}\ \kw{c}$. The declaration carries the obligation
+\[
+(\mathrm{B}_n)\qquad \forall \Omega \in \mathcal S.\quad
+\Tr\Bigl[\Pi^e_{\mathrm{true}}\bigl((\sem{c}\circ\Pi^e_{\mathrm{true}})^{n}(\Omega)\bigr)\Bigr] = 0,
+\]
+that is, after $n$ iterations the guard is false on every run. The obligation is a semantic side condition. It can be discharged with a variant argument, which is a logic rule and is not derived from the denotation alone.
+
+\subsection{Cost of a unit}
+
+Let $p$ be the target of the judgment. Every unit $X$ is a procedure, an adversary or a qproc, and every qproc is concrete. Abstract procedures and adversaries may occur, and their bounds come from the context $\Gamma$. In the Fwd definitions above, $O$ denotes the target $p$.
+
+\paragraph{Weights of qprocs.} For a qproc $Q$, let $\mathrm{fwd}_p(Q)$ be the number of $C_p$ gates in the forward half $F$ of $\mathrm{compile}(Q,p)$. By the Fwd recursion, a call to $p$ contributes $1$, a call to a qproc $R$ contributes $\mathrm{fwd}_p(R)$, and both branches of a conditional are summed. Since $\mathrm{compile}(Q,p)=F\mathbin{+\!\!+}[\,y\mathrel{\oplus\!\!=}r\,]\mathbin{+\!\!+}F^{-1}$ and $C_p$ is self-inverse, the number of $C_p$ gates in $\mathrm{compile}(Q,p)$ is
+\[
+w_p(Q)=\begin{cases} 1 & Q=p, \\ 2\,\mathrm{fwd}_p(Q) & Q\neq p. \end{cases}
+\]
+The factor $2$ is the uncomputation $F^{-1}$. It is the only factor of this kind, so no separate $\mathrm{cmag}$ is needed.
+
+\paragraph{Cost.} For a unit $X\neq p$, define $\mathrm{cost}_p(X)$ by
+\begin{itemize}
+\item $\mathrm{cost}_p(p)=1$, for a call to $p$ used as a callee;
+\item $\mathrm{cost}_p(R)=w_p(R)$ for a qproc $R\neq p$ when $p$ is a qproc, and $\mathrm{cost}_p(R)=0$ when $p$ is a procedure or an adversary, since qprocs call no procedures or adversaries;
+\item $\mathrm{cost}_p(X)=\mathrm{cnt}_p(c_X)$ for a concrete procedure or adversary $X\neq p$;
+\item $\mathrm{cost}_p(X)=d_X$ for an abstract procedure or adversary $X\neq p$, where $\Gamma\vdash\mathsf{qbound}\ X[p:d_X]$.
+\end{itemize}
+Here $\mathrm{cnt}_p$ is defined on commands by recursion, with each callee contributing its $\mathrm{cost}_p$:
+\begin{align*}
+\mathrm{cnt}_p(\kw{skip}) &= 0 \\
+\mathrm{cnt}_p(\mathbf{x} \leftarrow e) &= 0 \\
+\mathrm{cnt}_p(\mathbf{x} \xleftarrow{\$} d) &= 0 \\
+\mathrm{cnt}_p(\mathbf{x} \leftarrow \kw{qcomputation}(e)) &= 0 \\
+\mathrm{cnt}_p(\kw{qcall}(R,\mathbf{x},\mathbf{y})) &= \mathrm{cost}_p(R) \\
+\mathrm{cnt}_p(\mathbf{x} \leftarrow X(e)) &= \mathrm{cost}_p(X) \qquad \text{for a procedure or adversary } X \\
+\mathrm{cnt}_p(\mathbf{c};\,\mathbf{d}) &= \mathrm{cnt}_p(\mathbf{c}) + \mathrm{cnt}_p(\mathbf{d}) \\
+\mathrm{cnt}_p(\kw{if}\ e\ \kw{then}\ \mathbf{c}\ \kw{else}\ \mathbf{d}) &= \max\bigl(\mathrm{cnt}_p(\mathbf{c}),\ \mathrm{cnt}_p(\mathbf{d})\bigr) \\
+\mathrm{cnt}_p(\kw{while}_{\le n}\ e\ \kw{do}\ \mathbf{c}) &= n \cdot \mathrm{cnt}_p(\mathbf{c}) \\
+\mathrm{cnt}_p(\kw{while}\ e\ \kw{do}\ \mathbf{c}) &= \begin{cases} 0 & \text{if } \mathrm{cnt}_p(\mathbf{c}) = 0, \\ \text{undefined} & \text{otherwise.} \end{cases}
+\end{align*}
+
+\paragraph{Classical and quantum targets.} If $p$ is a procedure or an adversary, $d$ counts classical queries: each call to $p$ costs $1$. If $p$ is a qproc, $d$ counts quantum queries: each $C_p$ gate costs $1$, and a call to a qproc $R$ costs $w_p(R)$.
+
+\subsection{qbound}
+
+\begin{definition}[qbound]
+For units $X\neq p$ and a target $p$, $\mathsf{qbound}\ X[p:d]$ holds iff
+\begin{enumerate}
+\item $\mathrm{cost}_p(X)$ is defined and $\mathrm{cost}_p(X)\le d$, and
+\item every bounded loop $\kw{while}_{\le n}$ occurring in $X$, or in a unit that $X$ calls, satisfies $(\mathrm{B}_n)$.
+\end{enumerate}
+\end{definition}
+
+\begin{itemize}
+\item The branches of a procedure or adversary take the maximum, because a run follows one branch. The qproc weight counts both branches, because its compiled circuit applies both.
+\item $\mathrm{cnt}_p$ is a worst-case count over runs. Under $(\mathrm{B}_n)$, a bounded loop runs at most $n$ times on every run, so $n\cdot\mathrm{cnt}_p(\kw{c})$ bounds its queries.
+\item An unbounded loop is allowed only when its body makes no queries to $p$.
+\end{itemize}
+
+\subsection{Rules}
+
+Let $\mathrm{Abs}(c_X)$ be the set of abstract procedures and adversaries that $c_X$ calls, directly or through concrete callees.
+
+\[
+\inferrule*[right=QB-Call]
+  {\forall \mathcal B \in \mathrm{Abs}(c_X).\ \Gamma \vdash \mathsf{qbound}\ \mathcal B[p : d_{\mathcal B}]}
+  {\Gamma \vdash \mathsf{qbound}\ X[p : \mathrm{cnt}_p(c_X)]}
+\]
+Here $X$ is a procedure or an adversary with $X\neq p$. In $\mathrm{cnt}_p(c_X)$, each abstract callee $\mathcal B$ contributes $d_{\mathcal B}$.
+
+\[
+\inferrule*[right=QB-Abs]
+  {\forall C \in D(X) \text{ with } \mathrm{cost}_p(C)\neq 0.\ \Gamma \vdash \mathsf{qbound}\ X[C : d_C]}
+  {\Gamma \vdash \mathsf{qbound}\ X\bigl[p : \textstyle\sum_{C \in D(X),\ \mathrm{cost}_p(C)\neq 0} d_C\cdot \mathrm{cost}_p(C)\bigr]}
+\]
+Here $D(X)$ is the set of units that $X$ calls directly, and $X\neq p$. The cost $\mathrm{cost}_p(C)$ is defined for each $C\in D(X)$ as above. A callee with $\mathrm{cost}_p(C)=0$ needs no premise.
+
+\section{Validity of the qbound rules}
+
+Fix a target $p$ and a context $\Gamma$.
+
+\paragraph{Models.} A model $M$ of $\Gamma$ gives each abstract procedure and adversary $P$ a concrete body $c^M_P$, satisfies every bounded-loop obligation $(\mathrm{B}_n)$, and makes every premise of $\Gamma$ hold in $M$. Qprocs are concrete, so they have no choice in $M$.
+
+\paragraph{Runs and costs in $M$.} A run of a unit in $M$ is a branch of its execution: it fixes the outcomes of all samplings and measurements, and hence the control flow. Its cost is the number of applications of $U_p$ along it. A call to $p$ costs $1$. A qcall to a qproc $R\neq p$ costs $w_p(R)$, which is exact. A call to a concrete procedure or adversary costs the cost of its run. A call to an abstract callee costs at most $d$, by the premise. $\mathsf{qbound}\ X[p:d]$ holds in $M$ iff $\mathrm{cost}_p(X)\le d$ in $M$ and the loop clause holds in $M$. A valid judgment holds in every model of $\Gamma$, and a rule is valid if its conclusion is valid whenever its premises are.
+
+\begin{lemma}[Soundness of cost]\label{lem:cnt}
+Let $M$ be a model of $\Gamma$ and let $X\neq p$ be a unit.
+\begin{enumerate}
+\item If $X$ is a qproc, its compiled circuit in $M$ applies $U_p$ exactly $w_p(X)$ times.
+\item If $X$ is a concrete procedure or adversary, every run of $c_X$ in $M$ costs at most $\mathrm{cnt}_p(c_X)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(1) holds by definition of $w_p$, since $\mathrm{compile}(X,p)$ applies $U_p$ exactly that many times on every branch. For (2) argue by induction on the acyclic call graph and on the structure of $c_X$. Basic commands and $\kw{qcomputation}$ cost $0$, as do their counts. A $\kw{qcall}(R,\dots)$ costs $w_p(R)$ by (1), or $0$ when $p$ is classical, which is its count. A call to $p$ costs $1$. A call to a concrete callee costs at most its count, by induction. A call to an abstract callee costs at most $d$, by the premise in $M$. Costs of a sequence add, and a conditional runs one branch, so its cost is at most the maximum. A bounded loop performs at most $n$ iterations on each run by $(\mathrm{B}_n)$, so it costs at most $n\cdot\mathrm{cnt}_p$ of its body. An unbounded loop has body count $0$, so every iteration costs $0$.
+\end{proof}
+
+\begin{theorem}[QB-Call is valid]
+If $\Gamma\vdash\mathsf{qbound}\ \mathcal B[p:d_{\mathcal B}]$ for every $\mathcal B\in\mathrm{Abs}(c_X)$, then $\Gamma\vdash\mathsf{qbound}\ X[p:\mathrm{cnt}_p(c_X)]$.
+\end{theorem}
+
+\begin{proof}
+Let $M$ be a model of $\Gamma$. By the premises, each abstract callee satisfies its bound in $M$. The lemma applies to $X$, so every run of $c_X$ costs at most $\mathrm{cnt}_p(c_X)$. The loop clause holds in $M$. Hence $\mathsf{qbound}\ X[p:\mathrm{cnt}_p(c_X)]$ holds in $M$.
+\end{proof}
+
+\begin{theorem}[QB-Abs is valid]
+If $\Gamma\vdash\mathsf{qbound}\ X[C:d_C]$ for every direct callee $C$ of $X$ with $\mathrm{cost}_p(C)\neq 0$, then $\Gamma\vdash\mathsf{qbound}\ X[p:\sum_{C}d_C\,\mathrm{cost}_p(C)]$, where the sum runs over those callees.
+\end{theorem}
+
+\begin{proof}
+Let $M$ be a model of $\Gamma$, and let $C$ range over the direct callees of $X$ with $\mathrm{cost}_p(C)\neq 0$.
+
+\emph{Case $X$ a procedure or adversary.} Fix a run $\rho$ of $c_X$, and let $N_C$ be the number of direct calls to $C$ on $\rho$. Each direct call to $C$ costs $1$ for the target $C$, and every other call costs at least $0$, so the cost of $\rho$ for $C$ is at least $N_C$. The premise gives $N_C\le d_C$. A direct call to a callee with $\mathrm{cost}_p=0$ costs $0$ for $p$, and a direct call to $C$ costs at most $\mathrm{cost}_p(C)$ for $p$. So the cost of $\rho$ for $p$ is at most $\sum_C N_C\,\mathrm{cost}_p(C)\le\sum_C d_C\,\mathrm{cost}_p(C)$.
+
+\emph{Case $X$ a qproc.} Then $p$ is a qproc, since otherwise every callee has cost $0$. Let $\mathit{occ}_C$ be the number of direct occurrences of $C$ in the body of $X$, with both branches counted. Then $\mathrm{fwd}_p(X)=\sum_C\mathit{occ}_C\,c_C$, where $c_C=\mathrm{fwd}_p(C)$ for $C\neq p$ and $c_C=1$ for $C=p$. The premise for target $C$ gives $2\,\mathrm{fwd}_C(X)\le d_C$, and $\mathrm{fwd}_C(X)\ge\mathit{occ}_C$, so $2\,\mathit{occ}_C\le d_C$. Hence $w_p(X)=\sum_C 2\,\mathit{occ}_C\,c_C$. For $C\neq p$, $2\,\mathit{occ}_C\,c_C\le d_C\,\mathrm{fwd}_p(C)\le d_C\,w_p(C)$. For $C=p$, $2\,\mathit{occ}_p\le d_p=d_p\,w_p(p)$. Summing gives $w_p(X)\le\sum_C d_C\,w_p(C)$.
+
+In both cases the loop clause holds in $M$, so the conclusion holds in $M$.
+\end{proof}
+
+\begin{remark}
+$\mathrm{cnt}_p$ and $w_p$ are defined by recursion on the call graph. They are defined only when that graph is acyclic, which the rules assume. Qproc bodies have no loops, so the qproc case needs no loop bound. An implementation of the qbound tactic must compute $\mathrm{cost}_p$ and $w_p$ exactly as defined here.
+\end{remark}
+
+\end{document}
+
+
+
+
+
+

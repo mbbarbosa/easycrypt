@@ -6,6 +6,8 @@ abstract theory BF.
 type X.
 type Y.
 
+op xdef : X.
+
 
 clone import LambdaReprogram as Reprogram with
   type X <- X,
@@ -31,7 +33,7 @@ module BFO1 : BFOi_t  = {
    qproc hq( x : X ) : bool = { return h x; }
 }.
 
-qmodule type BFO_t = { include BFOi_t [hq] }.
+qmodule type BFO_t = { include BFOi_t [hc,hq] }.
 
 qmodule type BFO_D(BFO : BFO_t) = {
    proc dist() : bool
@@ -62,13 +64,13 @@ module BFO_Dist(BFO : BFOi_t, A : BFO_D) = {
 axiom bfo_assumption qbfo (H <: BFOi_t) (A <: BFO_D {-BFO1, -BFO0}) &m :  
    0 <= qbfo => qbound A(H).dist [H.hq : qbfo]  =>
    `| Pr [ BFO_Dist(BFO0, A).main() @ &m : res ] -
-        Pr [ BFO_Dist(BFO1, A).main() @ &m : res ] | <= 8%r*lambda*qbfo%r^2.
+        Pr [ BFO_Dist(BFO1, A).main() @ &m : res ] | <= 8%r*lambda*(qbfo+1)%r^2.
 
 module (Red_D (A: BFO_F) : BFO_D) (O : BFO_t) = {
   proc dist() = {
     var x, b;
     x <@ A(O).find();
-    b <@ O.hq (x);
+    b <@ O.hc (x);
     return b;
   }
 }.
@@ -79,7 +81,7 @@ declare axiom qF_ge0 : 0 <= qbfoF.
 
 declare qmodule A <: BFO_F  {-BFO1}.
 
-declare axiom qbound1 : qbound A(BFO1).find [BFO1.hq : qbfoF].
+declare axiom qbound1 (O <: BFO_t) : qbound A(O).find [O.hq : qbfoF].
 
 lemma find_implies_dist (A <: BFO_F {-BFO1}) &m :  
   Pr[ BFO_Find(A).main() @ &m : res] =
@@ -92,16 +94,17 @@ hoare.
  proc. by inline*; auto. 
 rewrite /= StdOrder.RealOrder.normrN StdOrder.RealOrder.ger0_norm 1:Pr[mu_ge0] //.
 byequiv => //.
-proc. inline*. wp. call( : ={glob BFO1}). by sim. 
+proc. inline*. wp. call( : ={glob BFO1}). by sim. by sim.
 by auto => />.
 qed.
 
 
+
 lemma find_bound (A <: BFO_F (* [ find : `{N cbfoAF, #BFO.h : qbfoF} ]*) {-BFO1}) &m :  
-  Pr[ BFO_Find(A).main() @ &m : res] <= 8%r*lambda*qbfoF%r^2.
+  Pr[ BFO_Find(A).main() @ &m : res] <= 8%r*lambda*(qbfoF+1)%r^2.
 proof.
 rewrite (find_implies_dist A). rewrite /bfo.
-apply (bfo_assumption (qbfoF) BFO1 (Red_D(A)) _ ). smt(qF_ge0). qbound. admit. (*smt(qF_ge0).*) 
+apply (bfo_assumption (qbfoF) BFO1 (Red_D(A)) _ ). smt(qF_ge0). qbound. smt(qF_ge0). 
 qed.
 end section.
 
@@ -116,7 +119,7 @@ module type GBFO_ti = {
 
 
 qmodule type GBFO_F(O : BFO_t) = {
-   proc lambdas(aux : Aux) : (X -> real) {}
+   proc lambdas() : (X -> real) {}
    proc find() : X { O.hq }
 }.
 
@@ -134,10 +137,10 @@ module GBFO1  = {
 }.
 
 module GBFO_Find(A : GBFO_F) = {
-   proc main(lambda : real, aux : Aux) : bool = {
+   proc main(lambda : real) : bool = {
        var x, ps,r;
        r <- false;
-       ps <@ A(GBFO1).lambdas(aux);
+       ps <@ A(GBFO1).lambdas();
        if (forall x, 0%r <= ps x <= lambda) {
          GBFO1.init(ps);
          x <@ A(GBFO1).find();
@@ -147,17 +150,188 @@ module GBFO_Find(A : GBFO_F) = {
    }
 }.
 
+(* Reduction: the GBFO wrapper. The oracle W_g(BFO) answers x with
+   BFO.hq x /\ keep1 x, where keep1 is an independent biased function. *)
+module W_g (BFO : BFO_t) : BFO_t = {
+   var keep1 : X -> bool
+   proc hc(x : X) : bool = { var b; b <@ BFO.hc(x); return b /\ keep1 x; }
+   qproc hq(x : X) : bool = { var b; b <@ BFO.hq(x); return b /\ keep1 x; }
+}.
+
+module (Red_G (A : GBFO_F) : BFO_F) (BFO : BFO_t) = {
+   proc find() : X = {
+      var ps, x;
+      ps <@ A(GBFO1).lambdas();
+      if (forall x, 0%r <= ps x <= lambda) {
+         W_g.keep1 <$ dfun_biased (fun x => ps x / lambda);
+         x <@ A(W_g(BFO)).find();
+      } else {
+         x <- xdef;
+      }
+      return x;
+   }
+}.
+
+(* Intermediate game: the GBFO game with the table sampled from BFO1 and
+   the coin W_g.keep1; the output is the same as GBFO_Find. *)
+module PM2 = {
+   proc init(ps : X -> real) : unit = {
+      var g;
+      g <$ dboolf;
+      W_g.keep1 <$ dfun_biased (fun x => ps x / lambda);
+      GBFO1.h <- fun x => g x /\ W_g.keep1 x;
+      BFO1.h <- g;
+   }
+}.
+
+module GBFO_Find2(A : GBFO_F) = {
+   proc main(lambda : real) : bool = {
+      var x, ps, r;
+      r <- false;
+      ps <@ A(GBFO1).lambdas();
+      if (forall x, 0%r <= ps x <= lambda) {
+         PM2.init(ps);
+         x <@ A(GBFO1).find();
+         r <- GBFO1.h x;
+      }
+      return r;
+   }
+}.
+
+module PM = {
+   proc run(ps : X -> real) : X -> bool = {
+      var g, h;
+      g <$ dboolf;
+      W_g.keep1 <$ dfun_biased (fun x => ps x / lambda);
+      h <- fun x => g x /\ W_g.keep1 x;
+      BFO1.h <- g;
+      return h;
+   }
+}.
+
+lemma pm_eq (ps0 : X -> real) :
+  0%r < lambda < 1%r =>
+  (forall x, 0%r <= ps0 x <= lambda) =>
+  equiv [ MixLambda.left ~ PM.run : ps{1} = ps0 /\ ps{2} = ps0 ==> ={res} ].
+proof.
+move=> lam_01 Hps.
+proc; rnd : *0 *0; auto => />.
+rewrite distr_equality ?dmap_id //#.
+qed.
+
 section.
 
 declare op qbfoF : int.
+declare axiom qF_ge0 : 0 <= qbfoF.
 
-declare axiom qF_ge0 : 0 <= qbfoF. 
-declare axiom loss (A <: GBFO_F  {-GBFO1}) (H <: GBFO_ti) : islossless A(H).lambdas.
-lemma GFBO_bound lambda &m aux (A <: GBFO_F (* [ find : `{N cbfoAF, #O.h : qbfoF} ]*) {-GBFO1}) :
-    0%r < lambda < 1%r =>
-    Pr [ GBFO_Find(A).main(lambda, aux) @ &m : res ] <= 
-       8%r*lambda*(qbfoF)%r^2.
-admitted. (* reduce to BFO *)
+declare qmodule A <: GBFO_F {-GBFO1, -BFO1, -W_g}.
+
+declare axiom qbound1 (O <: BFO_t) : qbound A(O).find [O.hq : qbfoF].
+
+lemma red_bound &m :
+    Pr [ BFO_Find(Red_G(A)).main() @ &m : res ] <= 
+       8%r*lambda*(qbfoF+1)%r^2.
+proof.
+apply (find_bound qbfoF qF_ge0 (Red_G(A)) _ (Red_G(A)) &m).
+move=> O.
+have Hq := qbound1 (W_g(O)).
+qbound.
+smt(qF_ge0).
+qed.
+
+(* Remaining step: the GBFO game is bounded by the BFO game of the reduction.
+   Plan: swap lambdas before the BFO init, use pm_eq at the init step, and
+   match the check branch. *)
+lemma init_eq :
+  equiv [ GBFO1.init ~ PM2.init :
+          ={ps} /\ (forall x, 0%r <= ps{1} x <= lambda) ==>
+          ={glob GBFO1} ].
+proof.
+have lam_01 := Reprogram.lambda_bound.
+proc; rnd : *0 *0; auto => />.
+move=> *.
+rewrite distr_equality ?dmap_id //#.
+qed.
+
+lemma gbfo_find2 (Adv <: GBFO_F {-GBFO1, -BFO1, -W_g}) :
+  equiv [ GBFO_Find(Adv).main ~ GBFO_Find2(Adv).main :
+          ={arg, glob GBFO1, glob Adv} /\ arg{1} = lambda ==> ={res} ].
+proof.
+proc.
+seq 2 2 : (={r, ps, glob GBFO1, glob Adv, lambda} /\ lambda{1} = lambda).
++ call (_: ={glob GBFO1}); auto => />.
+if.
++ move=> &1 &2 />; smt().
++ seq 1 1 : (={glob GBFO1, glob Adv} /\ lambda{1} = lambda).
+  + call init_eq; auto => />.
+  seq 1 1 : (={x, glob GBFO1, glob Adv} /\ lambda{1} = lambda).
+  + call (_: ={glob GBFO1}).
+    + by sim.
+    + auto => />.
+  auto => />; smt().
+skip => />.
+qed.
+
+lemma neg_forall_contra (ps : X -> real) (l : real) :
+  (forall x, 0%r <= ps x <= l) => !(forall x, 0%r <= ps x <= l) => false.
+proof. by move=> h1 h2; apply h2 => x; apply h1. qed.
+
+lemma gbfo_bfo (Adv <: GBFO_F {-GBFO1, -BFO1, -W_g}) :
+  equiv [ GBFO_Find2(Adv).main ~ BFO_Find(Red_G(Adv)).main :
+          ={glob GBFO1, glob Adv} /\ arg{1} = lambda ==> res{1} => res{2} ].
+proof.
+proc. inline*.
+swap{2} 1 1.
+sp 1 0.
+seq 1 1 : (={ps, glob GBFO1, glob Adv} /\ lambda{1} = Reprogram.lambda /\ r{1} = false).
++ call (_: ={glob GBFO1}); auto => />.
+if{1}.
++ sp 1 0.
+  seq 1 1 : (g{1} = BFO1.h{2} /\ ps0{1} = ps{2} /\ ps{1} = ps{2} /\ (glob Adv){1} = (glob Adv){2} /\ lambda{1} = Reprogram.lambda /\ (forall (x1 : X), 0%r <= ps{1} x1 <= lambda{1})).
+  + rnd; skip => />.
+  if{2}.
+  + seq 1 1 : (W_g.keep1{1} = W_g.keep1{2} /\ g{1} = BFO1.h{2} /\ ps0{1} = ps{2} /\ ps{1} = ps{2} /\ (glob Adv){1} = (glob Adv){2} /\ lambda{1} = Reprogram.lambda).
+    + rnd; skip => />; smt().
+    sp 2 0.
+    seq 1 1 : (x{1} = x0{2} /\ (glob Adv){1} = (glob Adv){2} /\ lambda{1} = Reprogram.lambda /\ GBFO1.h{1} = (fun x1 => BFO1.h{2} x1 /\ W_g.keep1{2} x1)).
+    + call (_: GBFO1.h{1} = (fun x1 => BFO1.h{2} x1 /\ W_g.keep1{2} x1)).
+      + by proc; inline *; auto => />; smt().
+      + auto => />; smt().
+    auto => />; smt().
+  + exfalso.
+    move=> &1 &2 H.
+    apply (neg_forall_contra ps{2} Reprogram.lambda).
+    + move=> x; smt().
+    + smt().
++ seq 0 1 : (r{1} = false /\ ps{1} = ps{2} /\ (glob Adv){1} = (glob Adv){2} /\ lambda{1} = Reprogram.lambda /\ !(forall (x1 : X), 0%r <= ps{1} x1 <= lambda{1})).
+  + rnd{2}; skip => />.
+  if{2}.
+  + exfalso.
+    move=> &1 &2 H.
+    apply (neg_forall_contra ps{1} lambda{1}).
+    + move=> x; smt().
+    + smt().
+  + auto => />; smt().
+qed.
+
+lemma gbfo_le_bfo &m :
+    Pr [ GBFO_Find(A).main(lambda) @ &m : res ] <= 
+       Pr [ BFO_Find(Red_G(A)).main() @ &m : res ].
+proof.
+apply (StdOrder.RealOrder.ler_trans (Pr [ GBFO_Find2(A).main(lambda) @ &m : res ])).
++ byequiv (gbfo_find2 A) => //.
+byequiv (gbfo_bfo A) => //.
+qed.
+
+lemma GFBO_bound &m :
+    Pr [ GBFO_Find(A).main(lambda) @ &m : res ] <= 
+       8%r*lambda*(qbfoF+1)%r^2.
+proof.
+apply (StdOrder.RealOrder.ler_trans (Pr [ BFO_Find(Red_G(A)).main() @ &m : res ])).
++ exact (gbfo_le_bfo &m).
+exact (red_bound &m).
+qed.
+
 end section.
 
 end BF.
@@ -220,6 +394,12 @@ module R_find0 (A : SPR_Adv)  = {
   var y0 : Y
 
   module O = {
+    proc hc(x : X) = {
+      var b;
+
+      b <@ BFO1.hc(x);
+      return if !b /\ x <> x0 then gy x else y0;
+    }
     qproc hq(x : X) = {
       var b;
 
@@ -240,7 +420,7 @@ module R_find0 (A : SPR_Adv)  = {
 
     x  <@ A(O).find(x0);
 
-    y  <@ O.hq(x);
+    y  <@ O.hc(x);
     return (x <> x0 /\ y = y0);
   }
 }.
@@ -330,7 +510,7 @@ rewrite (SPR_R A &m).
 
 apply (StdOrder.RealOrder.ler_trans (Pr[BFO_Find(R_find(A)).main() @ &m : res]) ( Pr[R_find0(A).find() @ &m : res])). byequiv  (finder_good A) => //. 
 
-move : (find_bound (2*q) _  (R_find(A)) _) => //; 1: by smt(q_ge0). qbound. smt().
+move : (find_bound (2*q) _  (R_find(A)) _) => //; 1: by smt(q_ge0). move => O. qbound. smt().
  (* to do : we should only have to prove the ner of queries. 
      NOTE!!!!!!!!!! The counting of queries for this finder should account
     for the fact that whenever you implement an oracle that calls another
@@ -338,7 +518,7 @@ move : (find_bound (2*q) _  (R_find(A)) _) => //; 1: by smt(q_ge0). qbound. smt(
     are correct if there are implicit state clean up calls to the
     oracle => 1 extra call to clean up, so overall 2q calls. *)
 move => H0. 
-+ have -> : 32%r * lambda * (q + 1)%r ^ 2 =  8%r * lambda * (2 * q + 2)%r ^ 2; 1: by ring.  apply (StdOrder.RealOrder.ler_trans (8%r * lambda * (2 * q)%r ^ 2) (Pr[BFO_Find(R_find(A)).main() @ &m : res])). exact (H0 (R_find(A)) &m).
++ have -> : 32%r * lambda * (q + 1)%r ^ 2 =  8%r * lambda * (2 * q + 2)%r ^ 2; 1: by ring.  apply (StdOrder.RealOrder.ler_trans (8%r * lambda * (2 * q +1)%r ^ 2) (Pr[BFO_Find(R_find(A)).main() @ &m : res])). exact (H0 (R_find(A)) &m).
 apply StdOrder.RealOrder.ler_pmul; 1,2,3: by smt(lambda_bound q_ge0 StdOrder.RealOrder.ge0_sqr).
 apply StdOrder.RealOrder.ler_pexp => //; smt( q_ge0).
 

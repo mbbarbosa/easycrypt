@@ -80,7 +80,6 @@ type modtyp_error =
 type modsig_error =
 | MTS_DupProcName of symbol
 | MTS_DupArgName  of symbol * symbol
-| MTS_QFunctorInNotParam
 
 type modupd_error =
 | MUE_Functor
@@ -179,6 +178,7 @@ type tyerror =
 | NotAnExpression        of [`Unknown | `LL | `QB | `Pr | `Logic | `Glob | `MemSel]
 | InvalidInstrForQProc
 | ClAbsModNoQprocCalls
+| ConcreteProcNoQprocCalls
 | QFunctorNotQuantum of module_type
 
 exception TymodCnvFailure of tymod_cnv_failure

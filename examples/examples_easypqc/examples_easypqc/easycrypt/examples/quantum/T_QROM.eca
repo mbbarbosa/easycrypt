@@ -441,14 +441,14 @@ end T_PRF.
 (* -------------------------------------------------------------------- *)
 (* Finding q+1 distinct queries                                         *)
 (* ---------------------------------------------------------------------*)
-(*
+
 abstract theory T_Distinct.
 
 (* This assume that the type hash is finite and contains "card" elements *)
 clone export FinType.FinType with 
   type t <- hash.
 
-quantum module type Adv_DistinctQueries (H:QRO) = {
+qmodule type Adv_DistinctQueries (H:QRO) = {
   proc main(q:int) : (from * hash) list
 }.
 
@@ -463,7 +463,7 @@ module DistinctQueries(A:Adv_DistinctQueries) = {
 
   (* Thm 6.1 in qrom_axioms.pdf *)
 axiom bound_distinct (q_:int) (A<:Adv_DistinctQueries{-QRO}) &m :  
-  hoare [DistinctQueries(A).main : q = q_ ==> QRO.ch <= q_] => 
+  qbound A(QRO).main [QRO.hq : q_] (*hoare [DistinctQueries(A).main : q = q_ ==> QRO.ch <= q_]*) => 
     Pr[DistinctQueries(A).main(q_) @ &m : res] <= (q_ + 1)%r / FinT.card%r.
 
 end T_Distinct.
@@ -550,4 +550,4 @@ end T_StandardSecurePRG.
 end T_PRG.
 
 *)
-*)
+

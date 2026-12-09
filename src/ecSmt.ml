@@ -701,7 +701,7 @@ and trans_form ((genv, lenv) as env : tenv * lenv) (fp : form) =
   | FbdHoareF _ | FbdHoareS _
   | FequivF   _ | FequivS   _
     -> trans_gen env fp
-  | Fqbound _ -> assert false
+  | Fqbound _ -> trans_gen env fp
 
 and trans_form_b env f = Cast.force_bool (trans_form env f)
 

@@ -88,7 +88,6 @@ type modtyp_error =
 type modsig_error =
 | MTS_DupProcName of symbol
 | MTS_DupArgName  of symbol * symbol
-| MTS_QFunctorInNotParam
 
 type modupd_error =
 | MUE_Functor
@@ -187,6 +186,7 @@ type tyerror =
 | NotAnExpression        of [`Unknown | `LL | `QB | `Pr | `Logic | `Glob | `MemSel]
 | InvalidInstrForQProc
 | ClAbsModNoQprocCalls
+| ConcreteProcNoQprocCalls
 | QFunctorNotQuantum of module_type
 
 (* -------------------------------------------------------------------- *)
@@ -2058,30 +2058,38 @@ and transqfunctor (env : EcEnv.env) (qf : pqfunctor) =
   let tysig_out, sig_out = transmodtype env qf.qf_mtout in
   let tysig_in , _       = transmodtype env qf.qf_mtin  in
 
-  let param_id =
-    match List.find_opt
+  (* The output parameter whose type matches the input module type, if any *)
+  let param =
+    List.find_opt
       (fun (_, mty) -> EcPath.p_equal mty.mt_name tysig_in.mt_name)
-      sig_out.mis_params with
-    | Some (id, _) -> id
-    | None ->
-      tyerror (loc qf.qf_mtin) env (InvalidModSig MTS_QFunctorInNotParam) in
+      sig_out.mis_params in
 
   if tysig_out.mt_quantum <> `Quantum then 
       tyerror (loc qf.qf_mtin) env (QFunctorNotQuantum tysig_out);
   if tysig_in.mt_quantum <> `Quantum then 
       tyerror (loc qf.qf_mtin) env (QFunctorNotQuantum tysig_in);
+
+  (* The input is applied first, in [Q(A)(...)]. If the output has a
+     parameter of the input module type, that parameter is the input: it is
+     moved to the front and the remaining ones keep their order. Otherwise
+     the input becomes a new first parameter of the qfunctor. *)
+  let param_id, mis_params =
+    match param with
+    | Some (id, _) ->
+      let (inp, others) =
+        List.partition (fun (x, _) -> EcIdent.id_equal x id)
+          sig_out.mis_params in
+      (id, inp @ others)
+    | None ->
+      let id = EcIdent.create "A" in
+      (id, (id, tysig_in) :: sig_out.mis_params) in
+  let sig_out = { sig_out with mis_params } in
+
   (* Single positive restriction: the output module can only use its
-     parameter whose type matches the input module type *)
+     input parameter *)
   let mr : mod_restr =
     { ur_pos = Some (Sx.empty, Sm.singleton (EcPath.mident param_id));
       ur_neg = (Sx.empty, Sm.empty); } in
-  
-  (* The input parameter is applied first, in [Q(A)(...)]: move it to the
-     front, the remaining ones keep their order. *)
-  let (inp, others) =
-    List.partition (fun (id, _) -> EcIdent.id_equal id param_id)
-      sig_out.mis_params in
-  let sig_out = { sig_out with mis_params = inp @ others } in
 
   EcTheory.module_expr_of_module_sig ~isqfunctor:true name (tysig_out, mr) sig_out
 
@@ -2594,6 +2602,13 @@ and transstruct1 (env : EcEnv.env) (st : pstructure_item located) =
         tyerror st.pl_loc env InvalidInstrForQProc;
       (* Computes reads/writes/calls *)
       let uses = result |> ofold ((^~) se_inuse) (s_inuse stmt) in
+
+      (* A classical concrete procedure cannot call quantum procedures *)
+      if is_qfun = `Classical
+         && List.exists
+              (fun p -> EcEnv.Fun.is_quantum (EcEnv.NormMp.norm_xfun env p) env)
+              uses.us_calls
+      then tyerror st.pl_loc env ConcreteProcNoQprocCalls;
 
       (* Compose all results *)
       let fun_ =

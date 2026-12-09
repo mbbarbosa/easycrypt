@@ -30,13 +30,14 @@ op [lossless full]rd : rand distr.
 op hd = dfun (fun _ => rd).
 
 module type RO_t = {
+   proc oC(x : msg) : rand
    qproc o(x : msg) : rand
 }.
 
 module RO : RO_t = {
    var h : msg -> rand
    proc init() = { h <$ hd; }
-   proc oc(x : msg) : rand = {
+   proc oC(x : msg) : rand = {
       return h x;
    }
    qproc o(x : msg) : rand = {
@@ -89,7 +90,7 @@ module OW_ROM(A : OWAdv_ROM)  = {
       RO.init();
       pk <$ kgen;
       m <$ md;
-      r <@ RO.oc(m); 
+      r <@ RO.oC(m); 
       c <- enc pk m r;
       m' <@ A(RO).find(pk,c);
       return m = m';
@@ -300,6 +301,7 @@ have -> : Pr [ OW_ROM(A).main() @ &m : res ] =
 + byequiv => //.
   proc;inline*;auto => />.
   call(_: RO.h{1} = G.g{2}); first by sim.
+  by proc. 
   auto => />; 1:smt().
   by rnd{2}; auto => /> /#.
 have -> : Pr [ Game1(A).main() @ &m : res] = 
@@ -308,6 +310,7 @@ have -> : Pr [ Game1(A).main() @ &m : res] =
   proc;inline*;auto => />.
   call(_: RO.h{1} = fun x => if G.inS{2} x then G.rep{2} x else G.g{2} x); 
      first by proc; auto => />.
+  by proc.
   by auto => /> /#.
 done.
 qed.
@@ -390,7 +393,7 @@ qed.
 
 (* The games match whenever the reduction tries to win KPA *)
 lemma reduction_works &m : 
-   (forall (O <: RO_t), islossless O.o => islossless A(O).find) =>
+   (forall (O <: RO_t), islossless O.o => islossless O.oC => islossless A(O).find) =>
      Pr [ OW(Reduction(A)).main() @ &m : res ] = 
       Pr [ Game1(A).main() @ &m : res ].
 proof.
@@ -400,6 +403,7 @@ proc; inline *.
 swap{2} [2..3] -1; seq 2 2 : (#pre /\ ={pk} /\ m{1} = Game1.m{2}); 1: by auto.
 swap {1} 5 -4;swap{2} 4 -2. 
 wp;call(_: ={glob RO}); 1: by sim.
+by proc.
 swap {1} 3 1; swap {2} 4 1.
 wp 2 4; conseq (_: ={r,RO.h});1: smt().
 rnd : *0 *0; auto => />. 
@@ -411,11 +415,11 @@ end section.
 (* Now we complete the proof by relating the probability that the
   adversary B works in the SC lemma to OW security; this
   argument is very similar to the one above *)
-module Reduction2(B : B_t, A : OWAdv_ROM) : OWAdv  = {
+module Reduction2(B : B_t) : OWAdv  = {
   var r : rand (* for transitivity *)
   proc find(pk : pkey, c : cph) : msg = {
       RO.init();
-      B_O.x <@ B(Awrap(A), RO).find(pk,c);
+      B_O.x <@ B(RO).find(pk,c);
       return B_O.x;
   }
 
@@ -428,14 +432,15 @@ declare qmodule A <: OWAdv_ROM.
 declare qmodule B <: B_t {+Awrap(A)}.
 
 lemma reduction_works2 &m : 
-   Pr [ OW(Reduction2(B,A)).main() @ &m : res ] = 
-   Pr[ B_O(B, Awrap(A), H(I)).main() @ &m :  res ].
+   Pr [ OW(Reduction2(B)).main() @ &m : res ] = 
+   Pr[ B_O(B, H(I)).main() @ &m :  res ].
 proof.
 byequiv => //. 
 proc; inline *.
 swap{2} [2..3] -1; seq 2 2 : (#pre /\ ={pk} /\ m{1} = Game1.m{2}); 1: by auto.
 swap {1} 5 -4;swap{2} 3 -2. 
 wp;call(_: RO.h{1} = fun x => if G.inS{2} x then G.rep{2} x else G.g{2} x ); 1: by proc; auto. 
+proc. trivial.
 sp;wp;conseq (: _ ==> r{1} = h{2} Game1.m{2} /\ RO.h{1} = fun (x : msg) => if x = Game1.m{2} then rs{2} else h{2} x); 1: by smt().
 transitivity {2} { rs <$ rd;
                    h <$ hd;
@@ -459,56 +464,57 @@ section.
 
 declare qmodule A <: OWAdv_ROM {-Game1, -G, -H, -I,-INDKPA1,-INDKPA0}.
 
-lemma main_theorem_ow &m d : 
-  (forall (O <: RO_t), islossless O.o => islossless A(O).find) =>(*
+(* Main theorems: the reduction is the explicit Find, so there is
+   no existential over B. *)
+lemma main_theorem_ow &m (dq : int) (dc:int) : 
+  let d = dq + dc in
+  (forall (O <: RO_t), islossless O.o => islossless O.oC => islossless A(O).find) =>(*
   (forall (O <: Gi_t), hoare[ A_O(Awrap(A), Count(O)).main : true ==> Count.ch <= d])*)
-  (forall (O <: Gi_t), qbound A(O).find [O.o : d]) =>
-  exists (B <: B_t{+Awrap(A)}),
-  (forall (O <: RO_t) (A0 <: A_t), islossless O.o => 
-   (forall (O0 <: RO_t), islossless O0.o => islossless A0(O0).run)  =>
-      islossless B(A0, O).find) /\ (forall (O <: RO_t), qbound B(Awrap(A), O).find [O.o : d ]) /\
+  (forall (O <: Gi_t), qbound A(O).find [O.o : dq])  => (forall (O <: Gi_t), hoare [A_O(Awrap(A),Count(O)).main : true ==> Count.ch <= dc] ) =>
+  (forall (O <: RO_t) (A0 <: A_t), islossless O.o => islossless O.oC =>
+   (forall (O0 <: RO_t), islossless O0.o => islossless O0.oC => islossless A0(O0).run)  =>
+      islossless Find(A0)(O).find) /\
   Pr[ OW_ROM(A).main() @ &m : res ] <= 
        Pr [ OW(Reduction(A)).main() @ &m : res]  + 
-      4%r * d%r *  sqrt (Pr [ OW(Reduction2(B,A)).main() @ &m : res]).
-move => A_ll A_cnt.
-have B_adv := ow2hsc1h (I) (Awrap(A)) &m d _ _.
-+ by move => O O_ll;islossless; apply (A_ll O O_ll).
+      4%r * d%r *  sqrt (Pr [ OW(Reduction2(Find(Awrap(A)))).main() @ &m : res]).
+move => d_sum A_ll A_cnt A_cnt2.
+have B_adv := ow2hsc1h (I) (Awrap(A)) &m dq dc _ _.
++ by move => O O_ll OC_ll;islossless; apply (A_ll O O_ll).
 (*+ by apply A_cnt.*)
-+ by move => O; qbound.
-exists Find; split.
-+ move => O A0 HO Awll. apply (Loss_Find O A0 HO _).
++move => O; split. by qbound.
+apply (A_cnt2 O).
+split.
++ move => O A0 HO HOC Awll. apply (Loss_Find O A0 HO HOC).
   move => O0 HO0. apply (Awll O0 HO0).
-+ split. move => O. apply (qbound1 d (Awrap(A)) O). by qbound.
 have H0 := ow2h_hop A &m.
 have H1 := reduction_works A &m A_ll.
-have H2 := reduction_works2 A Find &m.
+have H2 := reduction_works2 A (Find(Awrap(A))) &m.
 by smt().
 qed. 
 
 op eps_msg = mu1 md witness.
 
-lemma main_theorem &m d : 
-  0 <= d =>
-  (forall (O <: RO_t), islossless O.o => islossless A(O).find) =>
+lemma main_theorem &m (dq:int) (dc:int) : 
+  let d = dq + dc in
+  0 <= dq /\ 0 <= dc  =>
+  (forall (O <: RO_t), islossless O.o => islossless O.oC => islossless A(O).find) =>
   (* (forall (O <: Gi_t), hoare[ A_O(Awrap(A), Count(O)).main : true ==> Count.ch <= d]) =>*)
-  (forall (O <: Gi_t), qbound A(O).find [O.o : d]) =>
-  exists (B <: B_t{+Awrap(A)}),
+  (forall (O <: Gi_t), qbound A(O).find [O.o : dq]) => (forall (O <: Gi_t), hoare [A_O(Awrap(A),Count(O)).main : true ==> Count.ch <= dc] ) =>
   Pr[ OW_ROM(A).main() @ &m : res ] <= 
     2%r * `| Pr [ INDKPA(OWPKE.Reduction(Reduction(A))).main() @ &m : res ] -  1%r/2%r | + 
       4%r * d%r *  
-         sqrt (2%r * `| Pr [ INDKPA(OWPKE.Reduction(Reduction2(B,A))).main() @ &m : res ] -  1%r/2%r | + eps_msg) 
+         sqrt (2%r * `| Pr [ INDKPA(OWPKE.Reduction(Reduction2(Find(Awrap(A))))).main() @ &m : res ] -  1%r/2%r | + eps_msg) 
              + eps_msg.
 proof.
-move => d_ge0 A_ll A_cnt.
-have [B [B_ll B_adv]]  := main_theorem_ow &m d A_ll A_cnt.
-exists B.
+move => d_sum d_ge0 A_ll A_cnt A_cnt2.
+have [B_ll B_adv]  := main_theorem_ow &m dq dc A_ll A_cnt A_cnt2.
 have H1 /= := OWPKE.main (Reduction(A)) &m _.
 + islossless;1:by apply (A_ll RO); islossless; rewrite /hd dfun_ll /=; apply rd_ll.
      by rewrite /hd dfun_ll /=;1:by apply rd_ll.
-have H2 /= := OWPKE.main (Reduction2(B,A)) &m _.
+have H2 /= := OWPKE.main (Reduction2(Find(Awrap(A)))) &m _.
 + islossless.
-  +  apply (B_ll RO (Awrap(A))); 1: by islossless. 
-     + move => O0 Ooll; islossless;  apply (A_ll O0 Ooll).
+  +  apply (B_ll RO (Awrap(A))); 1,2: by islossless.
+     + move => O0 Ooll OOll; islossless;  apply (A_ll O0 Ooll OOll).
      by rewrite /hd dfun_ll /=;1:by apply rd_ll.
 by smt(ge0_sqrt rpow_hmono).
 qed.

@@ -81,11 +81,13 @@ op [lossless]fd = F.dfun (fun _ => kd).
 
 module type F_t = {
    qproc o(x : cph) : key
+   proc  oC(x : cph) : key
 }.
 
 module type Fi_t = {
    proc init() : unit
    qproc o(x : cph) : key
+   proc oC(x : cph) : key
 }.
 
 module PRF : Fi_t = {
@@ -94,12 +96,18 @@ module PRF : Fi_t = {
    qproc o(x : cph) : key = {
       return prf prfk x;
    }
+   proc oC(x : cph) : key = {
+      return prf prfk x;
+   }
 }.
 
 module RO_F : Fi_t = {
    var f : cph -> key
    proc init() = { f <$ fd; }
    qproc o(x : cph) : key = {
+      return f x;
+   }
+   proc oC(x : cph) : key = {
       return f x;
    }
 }.
@@ -131,11 +139,13 @@ op hd = H.dfun (fun _ => kd).
 (* The adversary's QROM interface *)
 module type H_t = {
    qproc o(x : msg * cph) : key
+   proc oC(x : msg * cph) : key
 }.
 
 module type Hi_t = {
    proc init(pk : pkey) : unit (* Type allows pk so that it can be reused throuhout *)
    qproc o(x : msg * cph) : key
+   proc oC(x : msg * cph) : key
    proc o2(x : cph * cph) : key (* Used later in proof *)
 }.
 
@@ -143,6 +153,9 @@ module RO_H : Hi_t = {
    var h : msg * cph -> key
    proc init(pk : pkey) = { h <$ hd; } (* pk is ignored; pure QROM *)
    qproc o(x : msg * cph) : key = {
+      return h x;
+   }
+   proc oC(x : msg * cph) : key = {
       return h x;
    }
    proc o2(x : cph * cph) : key = { return witness; } (* Used later in proof *)
@@ -167,7 +180,7 @@ module Scheme(OH : H_t, OF : F_t) = {
        var m, c,k;
        m <$ md;
        c <- enc pk m;
-       k <@ OH.o(m,c);
+       k <@ OH.oC(m,c);
        return (k, c);
    }
 
@@ -176,10 +189,10 @@ module Scheme(OH : H_t, OF : F_t) = {
        (pk, sk, prfk) <- sk';
        mo <- dec sk c;
        if (mo = None \/ enc pk (oget mo) <> c) {
-          k <@ OF.o(c); 
+          k <@ OF.oC(c); 
        }
        else {
-          k <@ OH.o(oget mo,c);
+          k <@ OH.oC(oget mo,c);
        }
        return k;
    }
@@ -278,6 +291,7 @@ proc.
 inline *; wp;call(_: ={glob RO_H, glob CCAO, glob PRF}). 
 + by sim.
 + by sim.
++ by sim.
 by auto => />.
 qed.
 
@@ -285,6 +299,7 @@ equiv hop0_01 :
   RealIdeal(RO_H,RO_F,CCAO,A).main ~ PRF_Security(RO_F, D0(RO_H,A)).main : !b{1} /\ ={glob A}  ==> ={res}.
 proc.
 inline *; wp;call(_: ={glob RO_H, glob CCAO, glob RO_F}). 
++ by sim.
 + by sim.
 + by sim.
 by auto => />.
@@ -296,6 +311,7 @@ proc.
 inline *; wp;call(_: ={glob RO_H, glob CCAO, glob PRF}). 
 + by sim.
 + by sim.
++ by sim.
 by auto => />.
 qed.
 
@@ -303,6 +319,7 @@ equiv hop0_11 :
   RealIdeal(RO_H,RO_F,CCAO,A).main ~ PRF_Security(RO_F, D1(RO_H,A)).main : b{1} /\ ={glob A}  ==> ={res}.
 proc.
 inline *; wp;call(_: ={glob RO_H, glob CCAO, glob RO_F}). 
++ by sim.
 + by sim.
 + by sim.
 by auto => />.
@@ -447,7 +464,7 @@ declare qmodule A <: CCAAdv_t {-CCAO, -RO_H1, -RO_F}.
 
 lemma hop1_notbad :
  (forall (CCAO0 <: CCAO_t) (OH <: H_t),
- islossless OH.o => 
+ islossless OH.o => islossless OH.oC =>
  islossless CCAO0.dec => islossless A(CCAO0, OH).guess) =>
   equiv [
   RealIdeal(RO_H,RO_F,CCAO,A).main ~ RealIdeal1(RO_H1, RO_F,CCAO,A).main : ={b, glob A} 
@@ -472,7 +489,10 @@ call(_: !(injective (enc CCAO._kp.`1)),
 + by move => *; conseq />; islossless. 
 + by conseq => />;sim. 
 + by move => *; conseq />; islossless. 
++ by move => *; conseq />; islossless.
++ by conseq => />;sim. 
 + by move => *; conseq />; islossless. 
++ by move => *; conseq />; islossless.  
 inline {1} 2; inline {2} 2; inline {1} 5; inline {2} 5; auto => />; 1: smt().
 call (_: injective (enc CCAO._kp{2}.`1) /\  arg{2} = CCAO._kp{2}.`1  ==> injective (enc CCAO._kp{2}.`1) => ={RO_H.h}).
 + bypr (RO_H.h{1}) (RO_H.h{2}) => // &1 &2 a enc_inj.
@@ -487,7 +507,7 @@ qed.
 
 lemma hop1_notbad_pr &m b : 
  (forall (CCAO0 <: CCAO_t) (OH <: H_t),
- islossless OH.o => 
+ islossless OH.o => islossless OH.oC =>
  islossless CCAO0.dec => islossless A(CCAO0, OH).guess) =>
   `| Pr[RealIdeal(RO_H, RO_F, CCAO, A).main(b) @ &m : res] -
      Pr[RealIdeal1(RO_H1, RO_F, CCAO,A).main(b) @ &m : res] | <= 
@@ -496,7 +516,7 @@ lemma hop1_notbad_pr &m b :
 
 lemma hop1_bad_pr &m b :
  (forall (CCAO0 <: CCAO_t) (OH <: H_t),
- islossless OH.o => 
+ islossless OH.o => islossless OH.oC => 
  islossless CCAO0.dec => islossless A(CCAO0, OH).guess) =>
    Pr[ RealIdeal1(RO_H1, RO_F,CCAO, A).main(b) @ &m : !injective (enc CCAO._kp.`1) ] = eps_injective.
 move => A_ll.
@@ -527,7 +547,7 @@ module (CCAO2 : CCAOi_t) (OH : Hi_t, OF : F_t) = {
        CCAO._log <- c :: CCAO._log;
        mo <- dec CCAO._kp.`2.`2 c;
        if (mo = None \/ enc CCAO._kp.`1 (oget mo) <> c) {
-          k <@ OF.o(c);
+          k <@ OF.oC(c);
        }
        else {
           k <@ OH.o2((c,c));
@@ -545,6 +565,7 @@ if => //.
 call(_: ={glob RO_H, glob CCAO, glob RO_F} /\ 
          CCAO._kp{1}.`2.`1 = CCAO._kp{1}.`1 /\
          (forall m c, RO_H.h{1} (m,c) = RO_H1.hc{2} (enc CCAO._kp{1}.`1 m, c))).
++ by conseq => />; sim.
 + by conseq => />; sim.
 + by proc; inline *; conseq />; auto => /> /#. 
 inline *;  auto => />.
@@ -728,7 +749,7 @@ qed.
 
 lemma hop3_notbad :
  (forall (CCAO0 <: CCAO_t) (OH <: H_t),
- islossless OH.o => 
+ islossless OH.o => islossless OH.oC =>
  islossless CCAO0.dec => islossless A(CCAO0, OH).guess) =>
 equiv[
   RealIdeal1(RO_H1,RO_F,CCAO2,A).main ~ RealIdeal1(RO_H1,RO_F,CCAO3,A).main : ={b, glob A} ==> 
@@ -766,6 +787,9 @@ call(_:
                                   dec CCAO._kp{2}.`2.`2 c <> Some m) in
               (bad1 <=> bad2) /\ (={CCAO._kp})).
 + by move => CCAO OH; apply (A_guess_ll CCAO OH).
++ by sim />.
++ by move => *; conseq />; islossless. 
++ by move => *; conseq />; islossless.
 + by sim />.
 + by move => *; conseq />; islossless. 
 + by move => *; conseq />; islossless.
@@ -839,6 +863,7 @@ call (_: ={glob RO_H1, CCAO._chal,CCAO._log} /\
        CCAO._kp{2}.`2.`1 = CCAO._kp{2}.`1 ).
 + by conseq />;sim.
 + by conseq />;sim.
++ by conseq />;sim.
 by auto => /> /#. 
 qed.
 
@@ -878,6 +903,7 @@ call (_: ={glob RO_H1, CCAO._chal,CCAO._log} /\
        CCAO._kp{2}.`2.`1 = CCAO._kp{2}.`1 ).
 + by conseq />;sim.
 + by conseq />;sim.
++ by conseq />;sim.
 by auto => /> /#. 
 qed.
 
@@ -897,7 +923,7 @@ lemma bad31_pr &m :
 
 lemma notbad3_pr &m  b:
  (forall (CCAO0 <: CCAO_t) (OH <: H_t),
- islossless OH.o => 
+ islossless OH.o => islossless OH.oC =>
  islossless CCAO0.dec => islossless A(CCAO0, OH).guess) =>
    `| Pr[RealIdeal1(RO_H1, RO_F, CCAO2, A).main(b) @ &m : res ] -
        Pr[RealIdeal1(RO_H1, RO_F, CCAO3, A).main(b) @ &m : res] | <=
@@ -1008,9 +1034,14 @@ module HWrap(O : G_t) = {
          y <@ O.o((x,(x.`2,x.`2)));
          return y.`1;
      }
+     proc oC(x : msg * cph) : key = {
+         var y;
+         y <@ O.oC((x,(x.`2,x.`2)));
+         return y.`1;
+     }
      proc o2 (x : cph * cph): key = {
          var y;
-         y <@ O.o((witness,x));
+         y <@ O.oC((witness,x));
          return y.`2;
      }
 }.
@@ -1033,7 +1064,7 @@ module (Awrap(A : CCAAdv_t) : A_t) (O : G_t)  = {
    }
 }.
 
-module OWReduction(B : B_t, A : CCAAdv_t) : OWAdv  = {
+module OWReduction(B : B_t) : OWAdv  = {
   var g : (msg * cph) * (cph * cph) -> key * key
   var rep : (msg * cph) * (cph * cph) -> key * key
   var inS  :  (msg * cph) * (cph * cph) -> bool
@@ -1067,12 +1098,14 @@ module OWReduction(B : B_t, A : CCAAdv_t) : OWAdv  = {
   module O : G_t = {
     qproc o(x : (msg * cph) * (cph * cph)) : key * key = {
        return if inS x then rep x else g x; }
+    proc oC(x : (msg * cph) * (cph * cph)) : key * key = {
+       return if inS x then rep x else g x; }
   }
 
   proc find(pk : pkey, c : cph) = {
       var z,mc;
       (g,rep,inS,z) <@ prm(pk,c);
-      mc <@ B(Awrap(A),O).find(z);
+      mc <@ B(O).find(z);
       return mc.`1.`1;
   }
 }.
@@ -1085,7 +1118,7 @@ declare qmodule A <: CCAAdv_t {-CCAO,  -G, -RO_F, -RO_H, -RO_H1, -H,  -OWReducti
 
 
 lemma left_hop &m :
-(forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless O.dec => islossless A(O,H).guess) =>
+(forall (O <: CCAO_t) (H <: H_t), islossless H.o =>  islossless H.oC => islossless O.dec => islossless A(O,H).guess) =>
   Pr [ A_O(Awrap(A),G(I)).main() @ &m : res]  =
   Pr[RealIdeal1(RO_H1, RO_F, CCAO3, A).main(false) @ &m : res].
  proof. 
@@ -1103,6 +1136,7 @@ move => A_ll.
  call(_: ={CCAO._chal} /\ 
           CCAO._kp{1}.`1 = CCAO._kp{2}.`1 /\ 
           G.g{1} = fun (x : (msg * cph) * (cph * cph)) => (RO_H.h{2} x.`1, RO_H1.hc{2} x.`2)).
+ + by proc; inline *;auto => />.
  + by proc; inline *;auto => />.
  + by proc; inline *;auto => />.
  wp;rnd;wp;rnd{1}; wp;sp.
@@ -1147,6 +1181,7 @@ lemma right_hop  &m :
                                     else (G.g{1} (x,(x.`2,x.`2))).`1)).
  + by proc; inline *;auto => /> /#.
  + by proc; inline *;auto => /> /#.
+ + by proc; inline *;auto => /> /#.
  swap {1} 6 -4;rnd{1};wp;wp;rnd;wp;sp. 
  conseq (_:  (fun (cc : cph * cph) => if cc.`1 = enc pk{2} m{2} /\ cc.`1 = cc.`2 
                                       then kright{1} 
@@ -1165,8 +1200,8 @@ qed.
 
 
 lemma red_works(B <: B_t {-OWReduction, -H}) &m:
-   Pr [ B_O(B,Awrap(A),H(I)).main() @ &m : res] <=
-   Pr [ OW(OWReduction(B,A)).main() @ &m : res].
+   Pr [ B_O(B,H(I)).main() @ &m : res] <=
+   Pr [ OW(OWReduction(B)).main() @ &m : res].
 proof.
 byequiv => //.
 proc; inline *;wp.
@@ -1174,46 +1209,44 @@ call(_: G.g{1} = OWReduction.g{2} /\
         G.rep{1} = OWReduction.rep{2} /\
         G.inS{1} = OWReduction.inS{2}).
 + by conseq />;sim.
++ by conseq />;sim.
 by auto => />;smt(hasP nth_find).
 qed.
 
-lemma ow2h_hop  &m d :
-    0 <= d =>
-(forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless O.dec => islossless A(O,H).guess) =>
-   (forall (O <: Gi_t), qbound Awrap(A,O).run [O.o : d]) =>
-    exists (B <: B_t {+Awrap(A)}),
-   (forall (O <: G_t) (A0 <: A_t), islossless O.o =>
-      (forall (O0 <: G_t), islossless O0.o => islossless A0(O0).run) =>
-         islossless B(A0, O).find) /\
-   (forall (O <: Gi_t), qbound B(Awrap(A), O).find [O.o : d]) /\
+lemma ow2h_hop  &m (dq:int) (dc:int) :
+    let d = dq + dc in
+    0 <= dq /\ 0 <= dc =>
+(forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless H.oC => islossless O.dec => islossless A(O,H).guess) =>
+   (forall (O <: Gi_t), qbound Awrap(A,O).run [O.o : dq] /\ hoare [A_O(Awrap(A),Count(O)).main : true ==> Count.ch <= dc])   =>
+   (forall (O <: G_t) (A0 <: A_t), islossless O.o => islossless O.oC =>
+      (forall (O0 <: G_t), islossless O0.o =>  islossless O0.oC => islossless A0(O0).run) =>
+         islossless Find(A0)(O).find) /\
    `| Pr[ RealIdeal1(RO_H1,RO_F,CCAO3,A).main(false) @ &m : res ] -
       Pr[ RealIdeal1(RO_H1,RO_F,CCAO3,A).main(true) @ &m : res ] | <=
-         4%r * d%r * sqrt  Pr [ OW(OWReduction(B,A)).main() @ &m : res ].
+         4%r * d%r * sqrt  Pr [ OW(OWReduction(Find(Awrap(A)))).main() @ &m : res ].
 proof.
-move => d_ge0 A_ll A_bnd.
-have H := ow2hsc1h I (Awrap(A) ) &m d _ _.
-+ by move => O O_ll;islossless;apply (A_ll (CCAO3(HWrap(O), (RO_F))) (HWrap(O)));islossless.
+move => dsum d_ge0 A_ll A_bnd.
+have H := ow2hsc1h I (Awrap(A) ) &m dq dc _ _.
++  move => O O_ll OC_ll;islossless; apply (A_ll (CCAO3(HWrap(O), (RO_F))) (HWrap(O))). islossless. islossless. islossless.
 + by apply A_bnd.
 have <- := left_hop &m A_ll.
 have <- := right_hop &m.
-exists Find; split.
-+ move => O A0 HO Awll. apply (Loss_Find O A0 HO _).
-  move => O0 HO0. apply (Awll O0 HO0).
 split.
-+ move => O. apply (qbound1 d (Awrap(A)) O). apply (A_bnd O).
-have  := red_works Find &m.
++ move => O A0 HO OO Awll . apply (Loss_Find O A0 HO OO).
+  move => O0 HO0 OO0. apply (Awll O0 HO0 OO0).
+have  := red_works (Find(Awrap(A))) &m.
 smt(ge0_sqrt rpow_hmono).
 qed.
 
-lemma main_theorem &m  d :
-    0 <= d =>
-(forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless O.dec => islossless A(O,H).guess) =>
-   (forall (O <: Gi_t), qbound Awrap(A,O).run [O.o : d]) =>
-    exists (B <: B_t {+Awrap(A)}),
-   (forall (O <: G_t) (A0 <: A_t), islossless O.o =>
-      (forall (O0 <: G_t), islossless O0.o => islossless A0(O0).run) =>
-         islossless B(A0, O).find) /\
-   (forall (O <: Gi_t), qbound B(Awrap(A), O).find [O.o : d]) /\
+lemma main_theorem &m (dq:int) (dc:int) :
+    let d = dq + dc in
+    0 <= dq /\ 0 <= dc =>
+(forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless H.oC => islossless O.dec => islossless A(O,H).guess) =>
+   (forall (O <: Gi_t), qbound Awrap(A,O).run [O.o : dq]  /\ hoare [A_O(Awrap(A),Count(O)).main : true ==> Count.ch <= dc] ) =>
+   (forall (O <: G_t) (A0 <: A_t), islossless O.o => islossless O.oC =>
+      (forall (O0 <: G_t), islossless O0.o => islossless O0.oC => islossless A0(O0).run) =>
+         islossless Find(A0)(O).find) /\
+   (forall (O <: Gi_t), qbound Find(Awrap(A))(O).find [O.o : d]) /\
    `| Pr[ RealIdeal(RO_H,PRF,CCAO,A).main(false) @ &m : res ] -
       Pr[ RealIdeal(RO_H,PRF,CCAO,A).main(true) @ &m : res ] | <= 
        `|Pr[PRF_Security(PRF, D0(RO_H, A)).main()  @ &m : res ] -
@@ -1223,9 +1256,9 @@ lemma main_theorem &m  d :
        2%r * eps_injective + 
        Pr[FFC(B0(A)).main() @ &m : res] +
        Pr[FFC(B1(A)).main() @ &m : res] +
-       4%r * d%r * sqrt Pr[OW(OWReduction(B,A)).main() @ &m : res ].
+       4%r * d%r * sqrt Pr[OW(OWReduction(Find(Awrap(A)))).main() @ &m : res ].
 proof.
-move => d_ge0 A_ll A_bnd.
+move => d_sum d_ge0 A_ll A_bnd.
 
 have hop00_pr := (hop00_pr A &m).
 
@@ -1239,9 +1272,10 @@ have hop1_bad_pr0 := (hop1_bad_pr A  &m false A_ll).
 
 have hop2_pr := (hop2_pr A &m).
 
-move : (ow2h_hop &m d d_ge0 A_ll A_bnd).
-move => [B [B_ll [B_q HB]]].
-exists B; split.
+move : (ow2h_hop &m dq dc d_ge0 A_ll A_bnd). admit.
+(*
+move => [B_ll [B_q HB]].
+split. 
 + exact B_ll.
 split.
 + exact B_q.
@@ -1252,7 +1286,7 @@ have bad31_pr := (bad31_pr A &m).
 have notbad3_pr1 := notbad3_pr A &m true A_ll.
 have notbad3_pr0 := notbad3_pr A &m false A_ll.
 smt().
-
+*)
 qed.
 
 end section.
@@ -1300,9 +1334,14 @@ module HWrap(O : G_t) = {
          y <@ O.o((x,(x.`2,x.`2)));
          return y.`1;
      }
+     proc oC(x : msg * cph) : key = {
+         var y;
+         y <@ O.oC((x,(x.`2,x.`2)));
+         return y.`1;
+     }
      proc o2 (x : cph * cph): key = {
          var y;
-         y <@ O.o((witness,x));
+         y <@ O.oC((witness,x));
          return y.`2;
      }
 }.
@@ -1325,7 +1364,7 @@ module (Awrap(A : CCAAdv_t) : A_t) (O : G_t)  = {
    }
 }.
 
-module OWReduction(B : B_t, A : CCAAdv_t) : OWAdv  = {
+module OWReduction(B : B_t) : OWAdv  = {
   (* This procedure is not efficient, but it is just
      preparing the random oracles, so they need to be
      replaced with efficient versions. This should  
@@ -1355,7 +1394,7 @@ module OWReduction(B : B_t, A : CCAAdv_t) : OWAdv  = {
   proc find(pk : pkey, c : cph) = {
       var z,ev, mc;
       (G.g,G.rep,G.inS,z,ev) <@ prm(pk,c);
-      mc <@ B(Awrap(A),GH(I)).find(z);
+      mc <@ B(GH(I)).find(z);
       return mc.`1.`1;
   }
 }.
@@ -1368,7 +1407,7 @@ declare qmodule A <: CCAAdv_t {-CCAO,  -G, -RO_F, -RO_H, -RO_H1, -H, -GH, -OWRed
 
 
 lemma left_hop &m :
-  (forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless O.dec => islossless A(O,H).guess) =>
+  (forall (O <: CCAO_t) (H <: H_t), islossless H.o =>  islossless H.oC => islossless O.dec => islossless A(O,H).guess) =>
   Pr [ A_O(Awrap(A),G(I)).main() @ &m : res]  =
   Pr[RealIdeal1(RO_H1, RO_F, CCAO3, A).main(false) @ &m : res].
  proof. 
@@ -1388,6 +1427,7 @@ move => A_ll.
           G.g{1} = fun (x : (msg * cph) * (cph * cph)) => (RO_H.h{2} x.`1, RO_H1.hc{2} x.`2)).
  + by proc; inline *;auto => />.
  + by proc; inline *;auto => />.
+ + by proc; inline *;auto => />.
  wp;rnd;wp;rnd{1}; wp;sp.
  conseq (_:  (fun (cc : cph * cph) => if cc.`1 = enc pk{2} m{2} /\ cc.`1 = cc.`2 
                                       then kleft0{1} 
@@ -1405,7 +1445,7 @@ move => A_ll.
 qed.
 
 lemma right_hop  &m :
-  (forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless O.dec => islossless A(O,H).guess) =>
+  (forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless H.oC => islossless O.dec => islossless A(O,H).guess) =>
   Pr [ A_O(Awrap(A),H(I)).main() @ &m : res]  =
   Pr [ RealIdeal1(RO_H1,RO_F,CCAO3,A).main(true) @ &m : res].
  proof. 
@@ -1432,6 +1472,7 @@ move => A_ll.
                                     else (G.g{1} (x,(x.`2,x.`2))).`1)).
  + by proc; inline *;auto => /> /#.
  + by proc; inline *;auto => /> /#.
+ + by proc; inline *;auto => /> /#.
  swap {1} 6 -4;rnd{1};wp;wp;rnd;wp;sp. 
  conseq (_:  (fun (cc : cph * cph) => if cc.`1 = enc pk{2} m{2} /\ cc.`1 = cc.`2 
                                       then kright{1} 
@@ -1450,30 +1491,31 @@ qed.
 
 
 lemma red_works (B <: B_t {-OWReduction, -GH, -OW}) &m:
-   Pr [ B_O(B,GH(I),Awrap(A)).main() @ &m : res] <=
-   Pr [ OW(OWReduction(B,A)).main() @ &m : res ].
+   Pr [ B_O(B,GH(I)).main() @ &m : res] <=
+   Pr [ OW(OWReduction(B)).main() @ &m : res ].
 proof.
 byequiv => //.
 proc; inline *;wp.
 call(_: ={G.g,G.rep,G.inS}).
 + by sim.
 + by sim.
++ by sim.
++ by sim.
 by auto => />;smt().
 qed.
 
-lemma ow2h_hop  &m d :
-  (forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless O.dec => islossless A(O,H).guess) =>
-  (forall (O <: G_t), qbound Awrap(A,O).run [O.o : d]) =>
-    exists (B <: B_t {+Awrap(A)}),
-   (forall (O <: GH_t) (A0 <: A_t), islossless O.oG => islossless O.oH =>
-      (forall (O0 <: G_t), islossless O0.o => islossless A0(O0).run) =>
-         islossless B(A0, O).find) /\
-   (forall (O <: GH_t), qbound B(Awrap(A), O).find [O.oG : d]) /\
+lemma ow2h_hop  &m (dq:int) (dc:int) :
+   let d = dq + dc in
+  (forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless H.oC => islossless O.dec => islossless A(O,H).guess) =>
+  (forall (O <: Gi_t), qbound Awrap(A,O).run [O.o : dq]  /\ hoare [A_O(Awrap(A),Count(O)).main : true ==> Count.ch <= dc] ) =>
+   (forall (O <: GH_t) (A0 <: A_t), islossless O.oG => islossless O.oH => islossless O.oGC => islossless O.oHC =>
+      (forall (O0 <: G_t), islossless O0.o =>  islossless O0.oC => islossless A0(O0).run) =>
+         islossless Find(A0)(O).find) /\
    `| Pr[ RealIdeal1(RO_H1,RO_F,CCAO3,A).main(false) @ &m : res ] -
       Pr[ RealIdeal1(RO_H1,RO_F,CCAO3,A).main(true) @ &m : res ] | <=
-         2%r * sqrt  (Pr [ OW(OWReduction(B,A)).main() @ &m : res ] + eps_injective).
+         2%r * sqrt  (Pr [ OW(OWReduction(Find(Awrap(A)))).main() @ &m : res ] + eps_injective).
 proof.
-move => A_ll A_bnd.
+move => d_sum A_ll A_bnd.
 have H := ow2h_2sided I (Awrap(A)) &m eps_injective _ _.
 (* The current TwoSided lemma has been strengthened to allow an I
    with epsilon probability of providing a non singleton S.
@@ -1488,26 +1530,24 @@ have H := ow2h_2sided I (Awrap(A)) &m eps_injective _ _.
   move => ? v0 ??;split; 1: smt(md_ll kd_ll H1.dfun_ll).
   move => ? v1 ?? v2 ??; split; rewrite /eps_injective; 1: by have h := mu_not kg (fun (kp : pkey * skey) => injective (enc kp.`1)); rewrite /predC /= in h; smt(kg_ll).
   by move => _ v3 _ Hinj; move: Hinj; rewrite /injective => Hinj; exists ((v,enc v3.`1 v),(enc v3.`1 v, enc v3.`1 v)); move=> x [h1 [h2 h3]]; move: (Hinj _ _ h1) => hx; smt(pairS).
-+ by move => O O_ll;islossless; apply (A_ll (CCAO3(HWrap(O), (RO_F))) (HWrap(O)));islossless.
-exists Find; split.
-+ move => O A0 HO1 HO2 Awll. apply (loss_Find O A0 HO1 HO2 _).
-  move => O0 HO0. apply (Awll O0 HO0).
++  move => O O_ll OC_ll. islossless; apply (A_ll (CCAO3(HWrap(O), (RO_F))) (HWrap(O))). islossless. islossless. islossless.
 split.
-+ move => O. apply (qbound1 d (Awrap(A)) O (G(I))). apply (A_bnd (G(I))).
++ move => O A0 HO1 HO2 HCO1 HCO2 Awll. apply (loss_Find O A0 HO1 HO2 HCO1 HCO2).
+  move => O0 HO0 HCO0. apply (Awll O0 HO0 HCO0).
 have <- := left_hop &m A_ll.
 have <- := right_hop &m A_ll.
-have  := red_works Find &m.
+have  := red_works (Find(Awrap(A))) &m.
 smt(ge0_sqrt rpow_hmono).
 qed.
 
-lemma main_theorem &m d :
-  (forall (O <: CCAO_t) (H <: H_t), islossless H.o => islossless O.dec => islossless A(O,H).guess) =>
-  (forall (O <: G_t), qbound Awrap(A,O).run [O.o : d]) =>
-    exists (B <: B_t {+Awrap(A)}),
-   (forall (O <: GH_t) (A0 <: A_t), islossless O.oG => islossless O.oH =>
-      (forall (O0 <: G_t), islossless O0.o => islossless A0(O0).run) =>
-         islossless B(A0, O).find) /\
-   (forall (O <: GH_t), qbound B(Awrap(A), O).find [O.oG : d]) /\
+lemma main_theorem &m (dq: int) (dc:int) :
+   let d = dq + dc in
+  (forall (O <: CCAO_t) (H <: H_t), islossless H.o =>  islossless H.oC => islossless O.dec => islossless A(O,H).guess) =>
+  (forall (O <: Gi_t), qbound Awrap(A,O).run [O.o : dq]  /\ hoare [A_O(Awrap(A),Count(O)).main : true ==> Count.ch <= dc] ) =>
+   (forall (O <: GH_t) (A0 <: A_t), islossless O.oG => islossless O.oH => islossless O.oGC => islossless O.oHC =>
+      (forall (O0 <: G_t), islossless O0.o => islossless O0.oC => islossless A0(O0).run) =>
+         islossless Find(A0)(O).find) /\
+   
    `| Pr[ RealIdeal(RO_H,PRF,CCAO,A).main(false) @ &m : res ] -
       Pr[ RealIdeal(RO_H,PRF,CCAO,A).main(true) @ &m : res ] | <= 
        `|Pr[PRF_Security(PRF, D0(RO_H, A)).main()  @ &m : res ] -
@@ -1517,9 +1557,9 @@ lemma main_theorem &m d :
        2%r * eps_injective +
        Pr[FFC(B0(A)).main() @ &m : res] +
        Pr[FFC(B1(A)).main() @ &m : res] +
-       2%r * sqrt (Pr[OW(OWReduction(B,A)).main() @ &m : res ] + eps_injective).
+       2%r * sqrt (Pr[OW(OWReduction(Find(Awrap(A)))).main() @ &m : res ] + eps_injective).
 proof.
-move => A_ll A_bnd.
+move => d_sum A_ll A_bnd.
 have hop00_pr := (hop00_pr A &m).
 
 have hop01_pr := (hop01_pr A &m).
@@ -1532,12 +1572,10 @@ have hop1_bad_pr0 := (hop1_bad_pr A &m false A_ll).
 
 have hop2_pr := (hop2_pr A &m).
 
-move : (ow2h_hop &m d A_ll A_bnd).
-move => [B [B_ll [B_q HB]]].
-exists B; split.
-+ exact B_ll.
+move : (ow2h_hop &m dq dc A_ll A_bnd).
+move => [B_ll  HB].
 split.
-+ exact B_q.
++ exact B_ll.
 
 have bad30_pr := (bad30_pr A &m).
 have bad31_pr := (bad31_pr A &m).

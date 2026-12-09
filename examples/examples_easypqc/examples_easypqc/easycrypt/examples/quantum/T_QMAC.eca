@@ -9,21 +9,18 @@ op q : int.
 
 module type QMACScheme = {
   proc kg() : skey
-  quantum proc sign(sk:skey) {m:msg} : tag   (* This procedure needs to provide a quantum access *)
+  qproc sign(sk:skey,m:msg) : tag   (* This procedure needs to provide a quantum access *)
   proc verify(sk:skey, m:msg, s:tag) : bool
 }.
-
+(*
 realize typing_0 by done.
 realize typing_1 by done.
-
+*)
 module type OrclSign = {
-  quantum proc sign {m: msg} : tag   
+  qproc sign (m: msg) : tag   
 }.
 
-realize typing_0 by done.
-realize typing_1 by done.
-
-quantum module type AdvEUF (O:OrclSign) = {
+qmodule type AdvEUF (O:OrclSign) = {
   proc choose() : (msg * tag) list  
 }.
 
@@ -31,9 +28,9 @@ module EUF_qCMA(A:AdvEUF) (O:QMACScheme) = {
   var sk: skey
 
   module Os = {
-    quantum proc sign {m:msg} = { 
-      quantum var s; 
-      s <@ O.sign(sk){m};
+    qproc sign (m:msg) = { 
+      var s; 
+      s <@ O.sign(sk,m);
       return s;
     }
   }
@@ -53,10 +50,10 @@ module EUF_qCMA(A:AdvEUF) (O:QMACScheme) = {
     return b /\ size ms = q + 1; 
   }
 }.
-
+(*
 realize typing_0 by done.
 realize typing_1 by done.
-
+*)
 clone import T_QROM as QROM with
   type from <- msg,
   type hash <- tag
@@ -71,15 +68,15 @@ module PRF_MAC : QMACScheme = {
 
   proc kg(): skey = { var k : skey; k <$ dkey; return k; }
 
-  quantum proc sign(k: skey) {m: msg} : tag = { return F k m; }
+  qproc sign(k: skey,m: msg) : tag = { return F k m; }
 
   proc verify (k: skey, m: msg, s: tag) = { return F k m = s; }
 }.
 
 module S (R:QRO) = {
-  quantum proc sign {m:msg} = {
-    quantum var s; 
-    s <@ R.h{m};
+  qproc sign (m:msg) = {
+    var s; 
+    s <@ R.hq(m);
     return s;
   }
 }.
@@ -94,7 +91,7 @@ module B (A:AdvEUF, R:QRO) = {
     while (l <> []) { 
       (m,s) <- head witness l;
       l <- behead l;
-      sm <@ R.h{m};
+      sm <@ R.hc(m);
       b <- b /\ sm = s;
     }
     return b /\ size ms = q + 1; 
@@ -103,7 +100,7 @@ module B (A:AdvEUF, R:QRO) = {
 
 section.
 
-declare module A <: AdvEUF{-PRF, -QRO, -EUF_qCMA}.
+declare qmodule A <: AdvEUF{-PRF, -QRO, -EUF_qCMA}.
 
 local module C(R:QRO) = { 
   proc main(q:int) = {
@@ -114,7 +111,7 @@ local module C(R:QRO) = {
 }.
 
 lemma advantage_euf &m:
-  hoare [A(S(QRO)).choose : QRO.ch = 0 ==> QRO.ch <= q ] =>
+  qbound A(S(QRO)).choose [QRO.hq : q] (*hoare [A(S(QRO)).choose : QRO.ch = 0 ==> QRO.ch <= q ]*) =>
   Pr[EUF_qCMA (A, PRF_MAC).main() @ &m : res] <= 
     `| Pr[IND_QRO(PRF, B(A)).main() @ &m : res] - Pr[IND_QRO(QRO, B(A)).main() @ &m : res] | + 
      (q + 1)%r / MUFF.FinT.card%r.
@@ -142,8 +139,7 @@ proof.
     auto => /> hL _ ms; split; 1: by exists [].
     move=> l; split; 1: smt(size_eq0 size_ge0).
     by move=> l1; rewrite cats0 /#.
-  have := bound_distinct q C &m _. 
-  + proc; inline *; wp.
-    by call hq; auto.
-  by smt().
+  have := bound_distinct q C &m _. by qbound. smt().
 qed.
+
+end section.
